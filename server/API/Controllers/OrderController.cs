@@ -271,39 +271,39 @@ namespace API.Controllers
 
 
 
-        // [HttpPatch("{id}/repair")]
-        // public async Task<IActionResult> RepairOrderAsync([FromRoute] Guid id, [FromBody] RepairOrderRequest request)
-        // {
-        //     var order = await _unitOfWork.OrderRepository.GetByIdAsync(id);
-        //     if (order == null)
-        //     {
-        //         return NotFound("Order not found.");
-        //     }
-        //     if (order.Status == OrderStatus.Completed.ToString())
-        //     {
-        //         return BadRequest("Cannot repair completed order");
-        //     }
+        [HttpPatch("{id}/repair")]
+        public async Task<IActionResult> RepairOrderAsync([FromRoute] Guid id, [FromBody] RepairOrderRequest request)
+        {
+            var order = await _unitOfWork.OrderRepository.GetByIdAsync(id);
+            if (order == null)
+            {
+                return NotFound("Order not found.");
+            }
+            if (order.Status == OrderStatus.Completed.ToString())
+            {
+                return BadRequest("Cannot repair completed order");
+            }
 
-        //     request.Adapt(order);
-        //     await _unitOfWork.OrderRepository.SaveChangesAsync();
+            request.Adapt(order);
+            await _unitOfWork.OrderRepository.SaveChangesAsync();
 
-        //     return NoContent();
-        // }
+            return NoContent();
+        }
 
-        // [HttpPatch("{id}/payment")]
-        // public async Task<IActionResult> PaymentOrderAsync([FromRoute] Guid id, [FromBody] PaymentOrderRequest request)
-        // {
-        //     var order = await _unitOfWork.OrderRepository.GetByIdAsync(id);
-        //     if (order == null)
-        //     {
-        //         return NotFound("Order not found.");
-        //     }
+        [HttpPatch("{id}/payment")]
+        public async Task<IActionResult> PaymentOrderAsync([FromRoute] Guid id, [FromBody] PaymentOrderRequest request)
+        {
+            var order = await _unitOfWork.OrderRepository.GetByIdAsync(id);
+            if (order == null)
+            {
+                return NotFound("Order not found.");
+            }
 
-        //     request.Adapt(order);
-        //     await _unitOfWork.OrderRepository.SaveChangesAsync();
+            request.Adapt(order);
+            await _unitOfWork.OrderRepository.SaveChangesAsync();
 
-        //     return NoContent();
-        // }
+            return NoContent();
+        }
 
         [HttpPatch("{id}/cancel-order")]
         public async Task<IActionResult> CancelOrderAsync([FromRoute] Guid id)
