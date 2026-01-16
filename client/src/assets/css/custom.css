@@ -8459,7 +8459,7 @@ html.menu-opened body {
   position: fixed;
   display: block;
   width: 100%;
-  z-index: 9999;
+  z-index: 999;
   box-shadow: inherit;
 }
 
@@ -9428,7 +9428,7 @@ html.menu-opened body {
 
 .footer-one .footer-top {
   margin: 0;
-  padding: 50px 0;
+  padding: 20px 0 5px;
 }
 
 @media (max-width: 991.98px) {
@@ -9538,7 +9538,7 @@ html.menu-opened body {
 .footer-one .footer-bottom .copyright {
   border-top: 1px solid #E5E7EB;
   margin: 0;
-  padding: 30px 0;
+  padding: 20px 0;
 }
 
 .footer-one .footer-bottom .copyright .policy-menu {
@@ -16120,7 +16120,7 @@ call-btn:focus {
 .experience-list>li .experience-content {
   background-color: #ffffff;
   position: relative;
-  margin: 0 0 20px 40px;
+  margin: 0 0 10px 40px;
   padding: 0;
 }
 
@@ -35821,7 +35821,7 @@ ul.benifits-col li i {
 
 .doctor-content.content {
   margin: 0;
-  padding: 80px 0;
+  padding: 20px 0;
 }
 
 @media (max-width: 991.98px) {
@@ -36702,33 +36702,38 @@ ul.benifits-col li i {
 .breadcrumb-bar-two {
   background: #F2F6F6;
   background-repeat: no-repeat;
-  padding-top: 70px;
-  min-height: 200px;
+  padding-top: 55px;
+  min-height: 100px;
   position: relative;
   overflow: hidden;
   z-index: 1;
 }
 
 .breadcrumb-bar-two .inner-banner {
+  position: absolute;
+  bottom: 0;        
+  left: 0;
+  width: 100%;
+
   margin: 0;
-  padding: 20px 0 !important;
+  padding: 10px 0 10px;
 }
 
 .breadcrumb-bar-two .inner-banner .breadcrumb-title {
   font-weight: 600;
-  font-size: 48px;
-  margin-bottom: 6px;
+  font-size: 36px;
+  /* margin-bottom: 6px; */
 }
 
 @media (max-width: 991.98px) {
   .breadcrumb-bar-two .inner-banner .breadcrumb-title {
-    font-size: 36px;
+    font-size: 32px;
   }
 }
 
 @media (max-width: 767.98px) {
   .breadcrumb-bar-two .inner-banner .breadcrumb-title {
-    font-size: 26px;
+    font-size: 24px;
   }
 }
 
