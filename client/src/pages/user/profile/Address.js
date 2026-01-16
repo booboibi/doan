@@ -1,131 +1,170 @@
-import React, { useContext, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { getAddress, deleteAddress } from "../../../services/Api";
-import CommonModal from "../../../shared/components/CommonModal";
-import { AuthContext } from "../../../contexts/AuthContext";
+import { useContext, useState } from 'react';
+import { getAddress, deleteAddress } from '../../../services/Api';
+import { AuthContext } from '../../../contexts/AuthContext';
+import { message, Modal } from 'antd';
+import AddAddressModal from './AddAddress';
+import EditAddressModal from './EditAddress';
+import Swal from 'sweetalert2';
+import { useMutation, useQuery, useQueryClient } from 'react-query';
+import { ButtonGroup } from 'react-bootstrap';
 
-const Address = () => {
-  const {userInfo, loading} = useContext(AuthContext)
-  const navigate = useNavigate();
-  const [addresses, setAddresses] = useState([]);
-  const [loadings, setLoadings] = useState(true);
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [selectedAddressId, setSelectedAddressId] = useState(null);
+const Address = ({ onClose }) => {
+  const { userInfo, loading } = useContext(AuthContext);
+  const userId = userInfo?.data?.id;
 
-  useEffect(() => {
-    if (loading || !userInfo || !userInfo?.data.id) return;
-    const fetchAddresses = async () => {
-      try {
-        const res = await getAddress(userInfo?.data.id);
-        const sorted = (res.data.data || []).sort((a, b) => b.addressMain - a.addressMain);
-        setAddresses(sorted);
-      } catch (err) {
-        console.error("Lỗi khi lấy địa chỉ:", err);
-      } finally {
-        setLoadings(false);
-      }
-    };
+  const [isAddAddress, setIsAddAddress] = useState(false);
+  const [isEditress, setIsEditAddress] = useState({
+    open: false,
+    id: null,
+  });
 
-    fetchAddresses();
-  }, [userInfo, loading]);
+  const queryClient = useQueryClient();
 
-  const handleDelete = async () => {
-    // console.log(addresses)
-    const addressToDelete = addresses.find(a => a.id === selectedAddressId);
-    if (addressToDelete?.addressMain) {
-      alert("❌ Không thể xoá địa chỉ chính. Vui lòng chọn địa chỉ khác làm mặc định trước.");
-      setShowConfirmModal(false);
-      return;
-    }
+  const { data: addresses = [], isLoading } = useQuery({
+    queryKey: ['addresses', userId],
+    queryFn: async () => {
+      const res = await getAddress(userId);
+      return (res.data.data || []).sort(
+        (a, b) => b.addressMain - a.addressMain,
+      );
+    },
+    enabled: !!userId && !loading,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (addressId) => deleteAddress(userId, addressId),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['addresses', userId]);
+    },
+  });
+
+  const handleDelete = async (addressId) => {
+    const result = await Swal.fire({
+      icon: 'warning',
+      title: 'Xác nhận xoá',
+      text: 'Bạn có chắc chắn muốn xoá địa chỉ này?',
+      showCancelButton: true,
+      confirmButtonText: 'Xoá',
+      cancelButtonText: 'Huỷ',
+      confirmButtonColor: '#d33',
+    });
+
+    if (!result.isConfirmed) return;
 
     try {
-      await deleteAddress(userInfo?.data.id, selectedAddressId);
-      alert("✅ Xoá địa chỉ thành công");
-      setAddresses((prev) => prev.filter((a) => a.id !== selectedAddressId));
-    } catch (err) {
-      console.error("❌ Lỗi khi xoá địa chỉ:", err);
-      alert("❌ Xoá địa chỉ thất bại");
-    } finally {
-      setShowConfirmModal(false);
-      setSelectedAddressId(null);
+      await deleteMutation.mutateAsync(addressId);
+
+      await message.success('Xóa địa chỉ thành công');
+    } catch {
+      await message.error('Xóa địa chỉ thất bại');
     }
   };
 
   return (
-    <div className="card">
-    <div className="card-body py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h3 className="fw-bold">
-          <i className="fas fa-map-pin me-2"></i> Địa chỉ của Tôi
-        </h3>
-        <Link to="/user/add-address" className="btn btn-primary">
-          <i className="fas fa-plus me-2" /> Thêm Địa Chỉ Mới
-        </Link>
-      </div>
-
-      {loadings ? (
-        <p>Đang tải địa chỉ...</p>
-      ) : addresses.length === 0 ? (
-        <div className="alert alert-info">Chưa có địa chỉ nào.</div>
-      ) : (
-        <div className="d-flex flex-column gap-3">
-          {addresses.map((item) => (
-            <div key={item.id} className="border rounded shadow-sm bg-light p-4">
-              <div className="d-flex justify-content-between align-items-start mb-2">
-                <div>
-                  <h5 className="mb-1">
-                    <i className="fas fa-user me-2 text-primary" />{item.fullName}
-                  </h5>
-                  <p className="mb-1 text-muted">
-                    <i className="fas fa-phone-alt me-2" />{item.phone}
-                  </p>
-                  <p className="mb-0 text-secondary">
-                    <i className="fas fa-map-marker-alt me-2 text-danger" />
-                    {item.street}, {item.ward}, {item.district}, {item.city}
-                  </p>
-                </div>
-                {item.addressMain && (
-                  <span className="badge bg-success">Địa chỉ chính</span>
-                )}
-              </div>
-
-              <div className="d-flex justify-content-end gap-2">
-                <button
-                  className="btn btn-sm btn-outline-primary"
-                  onClick={() => navigate(`/user/edit-address/${item.id}`)}
+    <>
+      <Modal
+        open={true}
+        title='Địa chỉ'
+        width={800}
+        onCancel={onClose}
+        footer={null}
+      >
+        <div
+          className='overflow-y-auto'
+          style={{
+            maxHeight: '60vh',
+          }}
+        >
+          <div className='d-flex justify-content-end'>
+            <ButtonGroup
+              className='btn btn-outline-primary d-flex justify-content-center align-items-center mb-2'
+              style={{
+                width: '160px',
+              }}
+              onClick={() => setIsAddAddress(true)}
+            >
+              <i className='fas fa-add me-2' />
+              Thêm địa chỉ
+            </ButtonGroup>
+          </div>
+          {isLoading ? (
+            <p>Đang tải địa chỉ...</p>
+          ) : addresses.length === 0 ? (
+            <div className='alert alert-info'>Chưa có địa chỉ nào.</div>
+          ) : (
+            <div className='d-flex flex-column gap-3'>
+              {addresses.map((item) => (
+                <div
+                  key={item.id}
+                  className='border rounded shadow-sm bg-light p-4'
                 >
-                  <i className="fas fa-edit me-1" />
-                </button>
-                {!item.addressMain && (
-                  <button
-                    className="btn btn-sm btn-outline-danger"
-                    onClick={() => {
-                      setSelectedAddressId(item.id);
-                      setShowConfirmModal(true);
-                    }}
-                  >
-                    <i className="fas fa-trash-alt me-1" />
-                  </button>
-                )}
-              </div>
+                  <div className='d-flex justify-content-between align-items-start mb-2'>
+                    <div>
+                      <h5 className='mb-1'>
+                        <i className='fas fa-user me-2 text-primary' />
+                        {item.fullName}
+                      </h5>
+                      <p className='mb-1 text-muted'>
+                        <i className='fas fa-phone-alt me-2' />
+                        {item.phone}
+                      </p>
+                      <p className='mb-0 text-secondary'>
+                        <i className='fas fa-map-marker-alt me-2 text-danger' />
+                        {item.street}, {item.ward}, {item.city}
+                      </p>
+                    </div>
+
+                    <div className='d-flex align-items-center gap-2'>
+                      {item.addressMain && (
+                        <span className='badge bg-success'>Địa chỉ chính</span>
+                      )}
+
+                      <button
+                        className='btn btn-sm btn-outline-primary'
+                        onClick={() =>
+                          setIsEditAddress({
+                            open: true,
+                            id: item.id,
+                          })
+                        }
+                      >
+                        <i className='fas fa-edit me-1' />
+                      </button>
+
+                      {!item.addressMain && (
+                        <button
+                          className='btn btn-sm btn-outline-danger'
+                          onClick={() => handleDelete(item.id)}
+                          disabled={deleteMutation.isLoading}
+                        >
+                          <i className='fas fa-trash-alt me-1' />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </div>
+      </Modal>
+
+      {isAddAddress && (
+        <AddAddressModal onClose={() => setIsAddAddress(false)} />
       )}
 
-      <CommonModal
-        show={showConfirmModal}
-        onClose={() => setShowConfirmModal(false)}
-        onSubmit={handleDelete}
-        type="confirm"
-        title="❗ Xác nhận xoá địa chỉ"
-        payload={{
-          message: "Bạn có chắc chắn muốn xoá địa chỉ này không?",
-          showActions: true,
-        }}
-      />
-    </div>
-    </div>
+      {isEditress?.open && (
+        <EditAddressModal
+          id={isEditress?.id}
+          onClose={() =>
+            setIsEditAddress({
+              open: false,
+              id: null,
+            })
+          }
+        />
+      )}
+    </>
   );
 };
 

@@ -53,7 +53,7 @@ const PageHeader = () => {
 
   return (
     <div className="breadcrumb-bar-two">
-      <div className="container">
+      {/* <div className="container">
         <div className="row align-items-center inner-banner">
           <div className="col-md-12 col-12 text-center">
             <h2 className="breadcrumb-title">{title}</h2>
@@ -69,7 +69,7 @@ const PageHeader = () => {
             </nav>
           </div>
         </div>
-      </div>
+      </div> */}
     </div>
   );
 };

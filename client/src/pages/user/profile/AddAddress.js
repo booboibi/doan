@@ -1,221 +1,198 @@
-/* eslint-disable no-unused-vars */
-/* eslint-disable react-hooks/exhaustive-deps */
-import React, { useContext, useState } from "react";
-import { postAddress } from "../../../services/Api";
-import Select from "react-select";
-import CommonModal from "../../../shared/components/CommonModal";
-import { isValidPhone, isEmpty } from "../../../shared/utils/validate";
-import { useNavigate } from "react-router-dom";
-import { AuthContext } from "../../../contexts/AuthContext";
-import UseAddressVN from "../../../shared/components/UseAddressVN";
+import { useContext } from 'react';
+import { useForm, Controller } from 'react-hook-form';
+import { Modal, Select, Input, Checkbox, Button, message } from 'antd';
 
-const AddAddress = ({ onCancel }) => {
-  const { userInfo, loading } = useContext(AuthContext);
+import { postAddress } from '../../../services/Api';
+import { AuthContext } from '../../../contexts/AuthContext';
+import UseAddressVN from '../../../shared/components/UseAddressVN';
+import { isValidPhone } from '../../../shared/utils/validate';
+import { useQueryClient } from 'react-query';
 
-  const [formData, setFormData] = useState({
-    fullName: "",
-    phone: "",
-    city: "",
-    district: "",
-    ward: "",
-    street: "",
-    addressMain: false,
+const AddAddressModal = ({ onClose, id }) => {
+  const { userInfo } = useContext(AuthContext);
+  const queryClient = useQueryClient();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      fullName: '',
+      phone: '',
+      city: '',
+      ward: '',
+      street: '',
+      addressMain: false,
+    },
   });
 
   const {
     provinces,
     wards,
     selectedProvinceCode,
-    selectedWardCode,
     setSelectedProvinceCode,
     setSelectedWardCode,
   } = UseAddressVN();
 
-  const [errors, setErrors] = useState({});
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const navigate = useNavigate();
+  const getProvinceName = (code) =>
+    provinces.find((p) => String(p.code) === String(code))?.name || '';
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-    setErrors((prev) => ({ ...prev, [field]: null }));
-  };
-
-  const toggleCheckbox = () => {
-    setFormData((prev) => ({ ...prev, addressMain: !prev.addressMain }));
-  };
-
-  const validateForm = () => {
-    const newErrors = {};
-    if (isEmpty(formData.fullName)) newErrors.fullName = "Vui lòng nhập họ tên";
-    if (!isValidPhone(formData.phone))
-      newErrors.phone = "Số điện thoại không hợp lệ";
-    if (isEmpty(formData.city)) newErrors.city = "Vui lòng chọn tỉnh/thành";
-    if (isEmpty(formData.ward)) newErrors.ward = "Vui lòng chọn phường/xã";
-    if (isEmpty(formData.street))
-      newErrors.street = "Vui lòng nhập địa chỉ chi tiết";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!validateForm()) return;
+  const getWardName = (code) =>
+    wards.find((w) => String(w.code) === String(code))?.name || '';
+  const onSubmit = async (data) => {
     try {
-      await postAddress(userInfo?.data.id, formData);
-      setShowSuccessModal(true);
+      const payload = {
+        ...data,
+        city: getProvinceName(data.city),
+        ward: getWardName(data.ward),
+      };
+
+      await postAddress(userInfo?.data.id, payload);
+      message.success('Thêm địa chỉ thành công!');
+      reset();
+      setSelectedProvinceCode('');
+      setSelectedWardCode('');
+      queryClient.invalidateQueries({
+        queryKey: ['addresses'],
+      });
+      onClose();
     } catch (err) {
-      console.error(err);
-      alert("❌ Thêm địa chỉ thất bại");
+      message.error('Thêm địa chỉ thất bại');
     }
   };
-
-  const resetForm = () => {
-    setFormData({
-      fullName: "",
-      phone: "",
-      city: "",
-      ward: "",
-      street: "",
-      addressMain: false,
-    });
-    setErrors({});
-  };
-  // console.log(provinces);
-
   return (
-    <>
-      <form
-        className="p-4 border rounded shadow-sm bg-light"
-        onSubmit={handleSubmit}
-      >
-        <h4 className="mb-4">📝 Thêm Địa Chỉ Mới</h4>
-
-        <div className="mb-3">
+    <Modal title='Thêm địa chỉ mới' open onCancel={onClose} footer={null}>
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <div className='mb-3'>
           <label>Họ và tên</label>
-          <input
-            type="text"
-            className={`form-control ${errors.fullName ? "is-invalid" : ""}`}
-            value={formData.fullName}
-            onChange={(e) => handleChange("fullName", e.target.value)}
+          <Controller
+            name='fullName'
+            control={control}
+            rules={{ required: 'Vui lòng nhập họ tên' }}
+            render={({ field }) => <Input {...field} />}
           />
           {errors.fullName && (
-            <div className="invalid-feedback">{errors.fullName}</div>
+            <div className='text-danger small'>{errors.fullName.message}</div>
           )}
         </div>
 
-        <div className="mb-3">
+        <div className='mb-3'>
           <label>Số điện thoại</label>
-          <input
-            type="tel"
-            className={`form-control ${errors.phone ? "is-invalid" : ""}`}
-            value={formData.phone}
-            onChange={(e) => handleChange("phone", e.target.value)}
+          <Controller
+            name='phone'
+            control={control}
+            rules={{
+              required: 'Vui lòng nhập số điện thoại',
+              validate: (v) => isValidPhone(v) || 'Số điện thoại không hợp lệ',
+            }}
+            render={({ field }) => <Input {...field} />}
           />
           {errors.phone && (
-            <div className="invalid-feedback">{errors.phone}</div>
+            <div className='text-danger small'>{errors.phone.message}</div>
           )}
         </div>
 
-        <div className="row mb-3">
-          <div className="col-md-4">
-            <label>Tỉnh / Thành phố</label>
-            <Select
-              options={provinces}
-              value={
-                provinces?.find((p) => p.code === selectedProvinceCode) || null
-              }
-              onChange={(selected) => {
-                setSelectedProvinceCode(selected?.code || "");
-                handleChange("city", selected?.name || "");
-              }}
-              placeholder="Chọn tỉnh"
-              getOptionLabel={(e) => e.name}
-              getOptionValue={(e) => e.code}
-            />
-            {errors.city && (
-              <div className="text-danger small mt-1">{errors.city}</div>
+        <div className=' mb-3'>
+          <label>Tỉnh / Thành phố</label>
+          <Controller
+            name='city'
+            control={control}
+            rules={{ required: 'Vui lòng chọn tỉnh/thành' }}
+            render={({ field }) => (
+              <Select
+                {...field}
+                className='w-100'
+                placeholder='Chọn tỉnh'
+                showSearch
+                allowClear
+                optionFilterProp='children'
+                onChange={(value) => {
+                  setSelectedProvinceCode(value || '');
+                  setSelectedWardCode('');
+                  field.onChange(value || '');
+                }}
+              >
+                {provinces.map((p) => (
+                  <Select.Option key={p.code} value={p.code}>
+                    {p.name}
+                  </Select.Option>
+                ))}
+              </Select>
             )}
-          </div>
-
-          <div className="col-md-4">
-            <label>Phường / Xã</label>
-            <Select
-              options={wards}
-              value={wards.find((w) => w.code === selectedWardCode) || null}
-              onChange={(selected) => {
-                setSelectedWardCode(selected?.code || "");
-                handleChange("ward", selected?.name || "");
-              }}
-              isDisabled={!selectedProvinceCode}
-              placeholder="Chọn phường"
-              getOptionLabel={(e) => e.name}
-              getOptionValue={(e) => e.code}
-            />
-            {errors.ward && (
-              <div className="text-danger small mt-1">{errors.ward}</div>
-            )}
-          </div>
+          />
+          {errors.city && (
+            <div className='text-danger small'>{errors.city.message}</div>
+          )}
         </div>
 
-        <div className="mb-3">
+        <div className='mb-3'>
+          <label>Phường / Xã</label>
+          <Controller
+            name='ward'
+            control={control}
+            rules={{ required: 'Vui lòng chọn phường/xã' }}
+            render={({ field }) => (
+              <Select
+                className='w-100'
+                {...field}
+                placeholder='Chọn phường'
+                disabled={!selectedProvinceCode}
+                showSearch
+                allowClear
+                optionFilterProp='children'
+                onChange={(value) => field.onChange(value || '')}
+              >
+                {wards.map((w) => (
+                  <Select.Option key={w.code} value={w.code}>
+                    {w.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            )}
+          />
+          {errors.ward && (
+            <div className='text-danger small'>{errors.ward.message}</div>
+          )}
+        </div>
+
+        {/* Địa chỉ chi tiết */}
+        <div className='mb-3'>
           <label>Tên đường, Tòa nhà, Số nhà</label>
-          <input
-            type="text"
-            className={`form-control ${errors.street ? "is-invalid" : ""}`}
-            value={formData.street}
-            onChange={(e) => handleChange("street", e.target.value)}
+          <Controller
+            name='street'
+            control={control}
+            rules={{ required: 'Vui lòng nhập địa chỉ chi tiết' }}
+            render={({ field }) => <Input {...field} />}
           />
           {errors.street && (
-            <div className="invalid-feedback">{errors.street}</div>
+            <div className='text-danger small'>{errors.street.message}</div>
           )}
         </div>
 
-        <div className="mb-3 form-check">
-          <input
-            type="checkbox"
-            className="form-check-input"
-            id="addressMain"
-            checked={formData.addressMain}
-            onChange={toggleCheckbox}
+        {/* Checkbox */}
+        <div className='mb-3'>
+          <Controller
+            name='addressMain'
+            control={control}
+            render={({ field }) => (
+              <Checkbox {...field} checked={field.value}>
+                Đặt làm địa chỉ chính
+              </Checkbox>
+            )}
           />
-          <label className="form-check-label" htmlFor="addressMain">
-            Đặt làm địa chỉ chính
-          </label>
         </div>
 
-        <div className="text-end d-flex justify-content-end gap-2">
-          <button
-            type="button"
-            className="btn btn-outline-secondary"
-            onClick={onCancel}
-          >
-            Huỷ
-          </button>
-          <button type="submit" className="btn btn-primary">
+        <div className='text-end d-flex justify-content-end gap-2'>
+          <Button onClick={onClose}>Huỷ</Button>
+          <Button type='primary' htmlType='submit'>
             Lưu
-          </button>
+          </Button>
         </div>
       </form>
-
-      <CommonModal
-        show={showSuccessModal}
-        onClose={() => {
-          setShowSuccessModal(false);
-          resetForm();
-        }}
-        onSubmit={() => {
-          setShowSuccessModal(false);
-          navigate("/user/address");
-        }}
-        type="notify"
-        title="🎉 Đã thêm địa chỉ thành công"
-        payload={{
-          message: "Bạn muốn tiếp tục thêm địa chỉ khác hay quay về danh sách?",
-          showActions: true,
-        }}
-      />
-    </>
+    </Modal>
   );
 };
 
-export default AddAddress;
+export default AddAddressModal;

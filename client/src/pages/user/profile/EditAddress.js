@@ -1,267 +1,210 @@
 /* eslint-disable react-hooks/exhaustive-deps */
-import React, {useContext, useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { getAddress, putAddress } from "../../../services/Api";
-import axios from "axios";
-import Select from "react-select";
-import CommonModal from "../../../shared/components/CommonModal";
-import { isValidPhone, isEmpty } from "../../../shared/utils/validate";
-import { AuthContext } from "../../../contexts/AuthContext";
+import { useContext, useEffect, useState } from 'react';
+import { Modal, Select, message } from 'antd';
 
+import { getAddressUser, putAddress } from '../../../services/Api';
+import { AuthContext } from '../../../contexts/AuthContext';
+import UseAddressVN from '../../../shared/components/UseAddressVN';
+import { isValidPhone, isEmpty } from '../../../shared/utils/validate';
+import { useQueryClient } from 'react-query';
 
-const EditAddress = () => {
-    const {userInfo, loading} = useContext(AuthContext)
-  const { id } = useParams();
-  const navigate = useNavigate();
+const EditAddress = ({ id, onClose }) => {
+  const { userInfo } = useContext(AuthContext);
+  const queryClient = useQueryClient();
+
   const [formData, setFormData] = useState({
-    fullName: "",
-    phone: "",
-    city: "",
-    district: "",
-    ward: "",
-    street: "",
+    fullName: '',
+    phone: '',
+    city: '',
+    ward: '',
+    street: '',
     addressMain: false,
   });
+
   const [errors, setErrors] = useState({});
-  const [provinces, setProvinces] = useState([]);
-  const [districts, setDistricts] = useState([]);
-  const [wards, setWards] = useState([]);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+  const { provinces, wards, setSelectedProvinceCode, setSelectedWardCode } =
+    UseAddressVN();
 
   useEffect(() => {
-    const fetchInitialData = async () => {
+    if (!userInfo?.data?.id || !provinces.length) return;
+
+    const fetchAddress = async () => {
       try {
-        const [provinceRes, addressRes] = await Promise.all([
-          axios.get("https://provinces.open-api.vn/api/p/"),
-          getAddress(userInfo?.data.id),
-        ]);
+        const res = await getAddressUser(userInfo.data.id, id);
+        const address = res.data.data;
+        if (!address) return;
 
-        const address = (addressRes?.data.data || []).find((a) => a.id === id);
-        if (!address) return navigate("/user/address");
-
-        setProvinces(provinceRes.data);
-
-        const selectedProvince = provinceRes.data.find(p => p.name === address.city);
-        let fetchedDistricts = [];
-        let fetchedWards = [];
-
-        if (selectedProvince) {
-          const districtRes = await axios.get(`https://provinces.open-api.vn/api/p/${selectedProvince.code}?depth=2`);
-          fetchedDistricts = districtRes.data.districts;
-          setDistricts(fetchedDistricts);
-
-          const selectedDistrict = fetchedDistricts.find(d => d.name === address.district);
-          if (selectedDistrict) {
-            const wardRes = await axios.get(`https://provinces.open-api.vn/api/d/${selectedDistrict.code}?depth=2`);
-            fetchedWards = wardRes.data.wards;
-            setWards(fetchedWards);
-          }
-        }
-
-        setFormData({
-          fullName: address.fullName || "",
-          phone: address.phone || "",
-          city: address.city || "",
-          district: address.district || "",
-          ward: address.ward || "",
-          street: address.street || "",
-          addressMain: address.addressMain || false,
+        setSelectedProvinceCode(address.city);
+        queryClient.invalidateQueries({
+          queryKey: ['addresses'],
         });
-      } catch (err) {
-        console.error("Lỗi khi lấy địa chỉ để chỉnh sửa:", err);
+        setFormData({
+          fullName: address.fullName || '',
+          phone: address.phone || '',
+          city: address.city || '',
+          ward: address.ward || '',
+          street: address.street || '',
+          addressMain: !!address.addressMain,
+        });
+
+        setSelectedWardCode(address.ward || '');
+      } catch {
+        message.error('Không thể tải địa chỉ');
       }
     };
 
-    fetchInitialData();
-  }, [userInfo, loading,id]);
+    fetchAddress();
+  }, [userInfo, id, provinces]);
 
   useEffect(() => {
-    const fetchDistricts = async () => {
-      const selectedProvince = provinces.find(p => p.name === formData.city);
-      if (selectedProvince) {
-        try {
-          const res = await axios.get(`https://provinces.open-api.vn/api/p/${selectedProvince.code}?depth=2`);
-          setDistricts(res.data.districts);
-        } catch (err) {
-          console.error("Lỗi khi lấy quận:", err);
-        }
-      }
-    };
-
-    if (formData.city) fetchDistricts();
-  }, [formData.city]);
-
-  useEffect(() => {
-    const fetchWards = async () => {
-      const selectedDistrict = districts.find(d => d.name === formData.district);
-      if (selectedDistrict) {
-        try {
-          const res = await axios.get(`https://provinces.open-api.vn/api/d/${selectedDistrict.code}?depth=2`);
-          setWards(res.data.wards);
-        } catch (err) {
-          console.error("Lỗi khi lấy phường:", err);
-        }
-      }
-    };
-
-    if (formData.district) fetchWards();
-  }, [formData.district]);
+    if (!wards.length || !formData.ward) return;
+    setSelectedWardCode(
+      wards.find((w) => w.name === formData.ward)?.code || '',
+    );
+  }, [wards]);
 
   const handleChange = (field, value) => {
-    setFormData((prev) => {
-      let updated = { ...prev, [field]: value };
-      if (field === "city" && value !== prev.city) {
-        updated.district = "";
-        updated.ward = "";
-        setDistricts([]);
-        setWards([]);
-      } else if (field === "district" && value !== prev.district) {
-        updated.ward = "";
-        setWards([]);
-      }
-      return updated;
-    });
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
     setErrors((prev) => ({ ...prev, [field]: null }));
   };
 
-  const toggleCheckbox = () => {
-    setFormData((prev) => ({ ...prev, addressMain: !prev.addressMain }));
-  };
-
   const validateForm = () => {
-    const newErrors = {};
-    if (isEmpty(formData.fullName)) newErrors.fullName = "Vui lòng nhập họ tên";
-    if (!isValidPhone(formData.phone)) newErrors.phone = "Số điện thoại không hợp lệ";
-    if (isEmpty(formData.city)) newErrors.city = "Vui lòng chọn tỉnh/thành";
-    if (isEmpty(formData.district)) newErrors.district = "Vui lòng chọn quận/huyện";
-    if (isEmpty(formData.ward)) newErrors.ward = "Vui lòng chọn phường/xã";
-    if (isEmpty(formData.street)) newErrors.street = "Vui lòng nhập địa chỉ chi tiết";
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
+    const e = {};
+    if (isEmpty(formData.fullName)) e.fullName = 'Vui lòng nhập họ tên';
+    if (!isValidPhone(formData.phone)) e.phone = 'SĐT không hợp lệ';
+    if (isEmpty(formData.city)) e.city = 'Vui lòng chọn tỉnh/thành';
+    if (isEmpty(formData.ward)) e.ward = 'Vui lòng chọn phường/xã';
+    if (isEmpty(formData.street)) e.street = 'Vui lòng nhập địa chỉ';
 
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+  const getProvinceName = (code) =>
+    provinces.find((p) => String(p.code) === String(code))?.name || '';
+
+  const getWardName = (code) =>
+    wards.find((w) => String(w.code) === String(code))?.name || '';
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
+
     try {
-      const payload = { ...formData };
-      await putAddress(userInfo?.data.id, id, payload);
-      setShowSuccessModal(true);
-    } catch (err) {
-      console.error("❌ Cập nhật địa chỉ thất bại", err);
-      alert("❌ Cập nhật địa chỉ thất bại");
+      const payload = {
+        ...formData,
+        city: getProvinceName(formData.city),
+        ward: getWardName(formData.ward),
+      };
+      await putAddress(userInfo.data.id, id, payload);
+      queryClient.invalidateQueries({
+        queryKey: ['addresses'],
+      });
+      message.success('Cập nhật địa chỉ thành công');
+      onClose();
+    } catch {
+      message.error('Cập nhật địa chỉ thất bại');
     }
   };
 
   return (
-    <>
-      <form className="p-4 border rounded shadow-sm bg-light" onSubmit={handleSubmit}>
-        <h4 className="mb-4"><i className="fas fa-pen me-2"></i> Chỉnh sửa Địa Chỉ</h4>
-
-        <div className="mb-3">
+    <Modal title='Sửa địa chỉ' open footer={null} onCancel={onClose}>
+      <form onSubmit={handleSubmit}>
+        <div className='mb-3'>
           <label>Họ và tên</label>
           <input
-            type="text"
-            className={`form-control ${errors.fullName ? "is-invalid" : ""}`}
+            className={`form-control ${errors.fullName ? 'is-invalid' : ''}`}
             value={formData.fullName}
-            onChange={(e) => handleChange("fullName", e.target.value)}
+            onChange={(e) => handleChange('fullName', e.target.value)}
           />
-          {errors.fullName && <div className="invalid-feedback">{errors.fullName}</div>}
+          <div className='invalid-feedback'>{errors.fullName}</div>
         </div>
 
-        <div className="mb-3">
+        <div className='mb-3'>
           <label>Số điện thoại</label>
           <input
-            type="tel"
-            className={`form-control ${errors.phone ? "is-invalid" : ""}`}
+            className={`form-control ${errors.phone ? 'is-invalid' : ''}`}
             value={formData.phone}
-            onChange={(e) => handleChange("phone", e.target.value)}
+            onChange={(e) => handleChange('phone', e.target.value)}
           />
-          {errors.phone && <div className="invalid-feedback">{errors.phone}</div>}
+          <div className='invalid-feedback'>{errors.phone}</div>
         </div>
 
-        <div className="row mb-3">
-          <div className="col-md-4">
-            <label>Tỉnh / Thành phố</label>
-            <Select
-              options={provinces.map((p) => ({ value: p.name, label: p.name }))}
-              value={formData.city ? { value: formData.city, label: formData.city } : null}
-              onChange={(selected) => handleChange("city", selected.value)}
-              placeholder="Chọn tỉnh"
-              menuPlacement="bottom"
-            />
-            {errors.city && <div className="text-danger small mt-1">{errors.city}</div>}
-          </div>
-
-          <div className="col-md-4">
-            <label>Quận / Huyện</label>
-            <Select
-              options={districts.map((d) => ({ value: d.name, label: d.name }))}
-              value={formData.district ? { value: formData.district, label: formData.district } : null}
-              onChange={(selected) => handleChange("district", selected.value)}
-              isDisabled={!formData.city}
-              placeholder="Chọn quận"
-              menuPlacement="bottom"
-            />
-            {errors.district && <div className="text-danger small mt-1">{errors.district}</div>}
-          </div>
-
-          <div className="col-md-4">
-            <label>Phường / Xã</label>
-            <Select
-              options={wards.map((w) => ({ value: w.name, label: w.name }))}
-              value={formData.ward ? { value: formData.ward, label: formData.ward } : null}
-              onChange={(selected) => handleChange("ward", selected.value)}
-              isDisabled={!formData.district}
-              placeholder="Chọn phường"
-              menuPlacement="bottom"
-            />
-            {errors.ward && <div className="text-danger small mt-1">{errors.ward}</div>}
-          </div>
+        <div className='mb-3'>
+          <label>Tỉnh / Thành phố</label>
+          <Select
+            className='w-100'
+            placeholder='Chọn tỉnh / thành phố'
+            value={formData.city || undefined}
+            showSearch
+            allowClear
+            optionFilterProp='children'
+            onChange={(value) => handleChange('city', value || '')}
+          >
+            {provinces.map((p) => (
+              <Select.Option key={p.code} value={p.code}>
+                {p.name}
+              </Select.Option>
+            ))}
+          </Select>
+          {errors.city && (
+            <div className='text-danger small'>{errors.city}</div>
+          )}
+        </div>
+        <div className='mb-3'>
+          <label>Phường / Xã</label>
+          <Select
+            className='w-100'
+            placeholder='Chọn phường / xã'
+            value={formData.ward || undefined}
+            showSearch
+            allowClear
+            optionFilterProp='children'
+            onChange={(value) => handleChange('ward', value || '')}
+          >
+            {wards.map((w) => (
+              <Select.Option key={w.code} value={w.code}>
+                {w.name}
+              </Select.Option>
+            ))}
+          </Select>
+          {errors.ward && (
+            <div className='text-danger small'>{errors.ward}</div>
+          )}
         </div>
 
-        <div className="mb-3">
-          <label>Tên đường, Tòa nhà, Số nhà</label>
+        <div className='mb-3'>
+          <label>Địa chỉ chi tiết</label>
           <input
-            type="text"
-            className={`form-control ${errors.street ? "is-invalid" : ""}`}
+            className={`form-control ${errors.street ? 'is-invalid' : ''}`}
             value={formData.street}
-            onChange={(e) => handleChange("street", e.target.value)}
+            onChange={(e) => handleChange('street', e.target.value)}
           />
-          {errors.street && <div className="invalid-feedback">{errors.street}</div>}
+          <div className='invalid-feedback'>{errors.street}</div>
         </div>
 
-        <div className="mb-3 form-check">
+        <div className='form-check mb-3'>
           <input
-            type="checkbox"
-            className="form-check-input"
-            id="addressMain"
+            type='checkbox'
+            className='form-check-input'
             checked={formData.addressMain}
-            onChange={toggleCheckbox}
+            onChange={() => handleChange('addressMain', !formData.addressMain)}
           />
-          <label className="form-check-label" htmlFor="addressMain">
-            Đặt làm địa chỉ chính
-          </label>
+          <label className='form-check-label'>Đặt làm địa chỉ chính</label>
         </div>
 
-        <div className="text-end d-flex justify-content-end gap-2">
-          <button type="button" className="btn btn-outline-secondary" onClick={() => navigate("/user/address")}>Huỷ</button>
-          <button type="submit" className="btn btn-primary">Lưu</button>
+        <div className='text-end d-flex gap-2 justify-content-end'>
+          <button className='btn btn-outline-secondary' onClick={onClose}>
+            Huỷ
+          </button>
+          <button type='submit' className='btn btn-primary'>
+            Lưu
+          </button>
         </div>
       </form>
-
-      <CommonModal
-        show={showSuccessModal}
-        onClose={() => setShowSuccessModal(false)}
-        onSubmit={() => navigate("/user/address")}
-        type="notify"
-        title="🎉 Đã cập nhật địa chỉ thành công"
-        payload={{
-          message: "Bạn muốn quay về danh sách địa chỉ?",
-          showActions: true,
-        }}
-      />
-    </>
+    </Modal>
   );
 };
 
