@@ -1,454 +1,407 @@
 /* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable no-unused-vars */
-import React, { useEffect, useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import {
+  Table,
+  Tag,
+  Button,
+  Select,
+  Modal,
+  Image,
+  message,
+  Pagination,
+} from 'antd';
+import { useQuery, useMutation, useQueryClient } from 'react-query';
+
 import {
   getInfo,
   getRepairmanForms,
-  getService,
   updateRepairmanForm,
   getAddress,
 } from '../../services/Api';
+
 import { formatDate } from '../../shared/utils';
 import { getImage } from '../../shared/utils/getImage';
 import { ITEMS_PER_PAGE } from '../../shared/constants/app';
-import { message } from 'antd';
+
+const { Option } = Select;
 
 const FormRegister = () => {
-  const [forms, setForms] = useState([]);
-  const [userInfoMap, setUserInfoMap] = useState({});
-  const [mainAddressMap, setMainAddressMap] = useState({});
-  const [serviceMap, setServiceMap] = useState({});
+  const queryClient = useQueryClient();
+
   const [filterStatus, setFilterStatus] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedForm, setSelectedForm] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalItems, setTotalItems] = useState(0);
 
-  useEffect(() => {
-    const fetchForms = async () => {
-      try {
-        const offset = (currentPage - 1) * ITEMS_PER_PAGE;
-        const res = await getRepairmanForms({
-          params: {
-            offset: offset,
-            limit: ITEMS_PER_PAGE,
-          },
-        });
-        const formList = res.data.data.items;
-        setForms(formList);
-        setTotalItems(res.data.data.totalItems || 50);
-        const userMap = {};
-        const addressMap = {};
+  /* =======================
+      QUERY: FORMS
+  ======================= */
+  const { data, isLoading } = useQuery({
+    queryKey: ['repairmanForms', currentPage],
+    queryFn: async () => {
+      const offset = (currentPage - 1) * ITEMS_PER_PAGE;
+      const res = await getRepairmanForms({
+        params: { offset, limit: ITEMS_PER_PAGE },
+      });
+      return res.data.data;
+    },
+    keepPreviousData: true,
+  });
 
-        await Promise.all(
-          formList.map(async (form) => {
-            const resUser = await getInfo(form.userId);
-            userMap[form.userId] = resUser.data.data;
+  const forms = data?.items || [];
+  const totalItems = data?.totalItems || 0;
 
-            try {
-              const resAddress = await getAddress(form.userId);
-              const main = resAddress.data.data.find(
-                (a) => a.addressMain === true,
-              );
-              if (main) {
-                addressMap[
-                  form.userId
-                ] = `${main.street}, ${main.ward}, ${main.district}, ${main.city}`;
-              }
-            } catch (err) {
-              console.warn(
-                'Không lấy được địa chỉ chính cho userId:',
-                form.userId,
-              );
-            }
-          }),
-        );
-
-        setUserInfoMap(userMap);
-        setMainAddressMap(addressMap);
-
-        const serviceIds = [
-          ...new Set(
-            formList.map((form) => form.detail?.serviceDevice?.serviceId),
-          ),
-        ].filter(Boolean);
-
-        const serviceFetches = await Promise.all(
-          serviceIds.map(async (serviceId) => {
-            const resService = await getService(serviceId);
-            return { id: serviceId, name: resService.data.name };
-          }),
-        );
-        const map = {};
-        serviceFetches.forEach(({ id, name }) => {
-          map[id] = name;
-        });
-        setServiceMap(map);
-      } catch (error) {
-        console.error('Lỗi khi lấy forms hoặc thông tin:', error);
-      }
-    };
-
-    fetchForms();
-  }, [currentPage, filterStatus]);
-
-  const handleStatusChange = async (formId, newStatus) => {
-    const actionText =
-      newStatus === 'Accepted'
-        ? "duyệt đơn và cấp vai trò 'Thợ'"
-        : 'từ chối đơn';
-
-    const confirmed = window.confirm(`Bạn có chắc muốn ${actionText} không?`);
-    if (!confirmed) return;
-
-    try {
-      await updateRepairmanForm(formId, { status: newStatus });
-
-      setForms((prev) =>
-        prev.map((form) =>
-          form.id === formId ? { ...form, status: newStatus } : form,
-        ),
-      );
-
-      if (newStatus === 'Accepted') {
-        message.success('Đã duyệt đơn thành công!');
-      } else {
-        message.error('Đã từ chối đơn!');
-      }
-    } catch (error) {
-      console.error('Lỗi khi xử lý:', error);
-      message.error('⚠️ Có lỗi xảy ra khi cập nhật, vui lòng thử lại.');
-    }
-  };
-
-  const getStatusText = (status) => {
-    switch (status) {
-      case 'Processing':
-        return 'Đang xử lý';
-      case 'Accepted':
-        return 'Đã duyệt';
-      case 'Rejected':
-        return 'Bị từ chối';
-      default:
-        return status;
-    }
-  };
-
-  const filteredForms = forms.filter((form) =>
-    filterStatus === 'All' ? true : form.status === filterStatus,
+  /* =======================
+      QUERY: USER INFO
+  ======================= */
+  const userIds = useMemo(
+    () => [...new Set(forms.map((f) => f.userId))],
+    [forms],
   );
-  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE);
-  return (
-    <div>
-      <div className=''>
-        <div className='d-flex justify-content-between align-items-center mb-3'>
-          <h3>Danh sách đơn đăng ký thợ sửa chữa</h3>
-          <select
-            className='form-select w-auto'
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-          >
-            <option value='All'>Tất cả</option>
-            <option value='Processing'>Đang xử lý</option>
-            <option value='Accepted'>Đã duyệt</option>
-            <option value='Rejected'>Bị từ chối</option>
-          </select>
-        </div>
 
-        <table className='table table-bordered table-hover'>
-          <thead className='thead-light'>
-            <tr>
-              <th>STT</th>
-              <th>Họ tên</th>
-              <th>Thiết bị</th>
-              <th>Khu vực</th>
-              <th>Ngày tạo</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredForms.map((form, index) => {
-              const device = form.detail?.serviceDevice;
-              const serviceName = device?.service?.name || 'Không rõ';
-              const deviceName = device?.name || 'Không có';
-              const user = userInfoMap[form.userId] || {};
-              const fullName = user.fullName || 'Đang tải...';
-              const createdDate = form.createdAt
-                ? formatDate(form.createdAt)
-                : 'Không rõ';
+  const { data: userInfoMap = {} } = useQuery({
+    queryKey: ['users', userIds],
+    enabled: userIds.length > 0,
+    queryFn: async () => {
+      const map = {};
+      await Promise.all(
+        userIds.map(async (id) => {
+          const res = await getInfo(id);
+          map[id] = res.data.data;
+        }),
+      );
+      return map;
+    },
+  });
 
-              return (
-                <tr key={form.id}>
-                  <td>{index + 1}</td>
-                  <td>{fullName}</td>
-                  <td>{deviceName}</td>
-                  <td>
-                    {form.district || ''}, {form.city || ''}
-                  </td>
-                  <td>{createdDate}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        form.status === 'Processing'
-                          ? 'bg-warning text-dark'
-                          : form.status === 'Accepted'
-                          ? 'bg-success'
-                          : 'bg-danger'
-                      }`}
-                    >
-                      {getStatusText(form.status)}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className='btn btn-primary btn-sm me-2'
-                      onClick={() => {
-                        setSelectedForm(form);
-                        setShowModal(true);
-                      }}
-                    >
-                      Xem
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {totalPages > 1 && (
-        <nav className='mt-3'>
-          <ul className='pagination justify-content-center'>
-            {[...Array(totalPages)].map((_, i) => {
-              const page = i + 1;
-              return (
-                <li
-                  key={page}
-                  className={`page-item ${
-                    currentPage === page ? 'active' : ''
-                  }`}
-                >
-                  <button
-                    className='page-link'
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      )}
+  /* =======================
+      QUERY: ADDRESS
+  ======================= */
+  const { data: mainAddressMap = {} } = useQuery({
+    queryKey: ['addresses', userIds],
+    enabled: userIds.length > 0,
+    queryFn: async () => {
+      const map = {};
+      await Promise.all(
+        userIds.map(async (id) => {
+          try {
+            const res = await getAddress(id);
+            const main = res.data.data.find((a) => a.addressMain);
+            if (main) {
+              map[id] = `${main.street}, ${main.ward}, ${main.city}`;
+            }
+          } catch {}
+        }),
+      );
+      return map;
+    },
+  });
 
-      {showModal && selectedForm && (
-        <div
-          className='modal show d-block'
-          tabIndex='-1'
-          role='dialog'
-          style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+  /* =======================
+      MUTATION: UPDATE STATUS
+  ======================= */
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ formId, status }) => updateRepairmanForm(formId, { status }),
+    onSuccess: () => {
+      message.success('Cập nhật thành công!');
+      queryClient.invalidateQueries(['repairmanForms']);
+    },
+    onError: () => {
+      message.error('Có lỗi xảy ra!');
+    },
+  });
+
+  const handleStatusChange = (formId, status) => {
+    Modal.confirm({
+      title: 'Xác nhận',
+      content:
+        status === 'Accepted'
+          ? "Bạn có chắc muốn duyệt đơn và cấp vai trò 'Thợ'?"
+          : 'Bạn có chắc muốn từ chối đơn?',
+      onOk: () => {
+        updateStatusMutation.mutate({ formId, status });
+        setShowModal(false);
+      },
+    });
+  };
+
+  /* =======================
+      FILTER
+  ======================= */
+  const filteredForms = useMemo(() => {
+    if (filterStatus === 'All') return forms;
+    return forms.filter((f) => f.status === filterStatus);
+  }, [forms, filterStatus]);
+
+  /* =======================
+      TABLE COLUMNS
+  ======================= */
+  const columns = [
+    {
+      title: 'STT',
+      render: (_, __, index) => index + 1 + (currentPage - 1) * ITEMS_PER_PAGE,
+    },
+    {
+      title: 'Họ tên',
+      render: (_, record) =>
+        userInfoMap[record.userId]?.fullName || 'Đang tải...',
+    },
+    {
+      title: 'Thiết bị',
+      render: (_, record) => record.detail?.serviceDevice?.name || 'Không rõ',
+    },
+    {
+      title: 'Khu vực',
+      render: (_, record) => `${record.ward || ''}, ${record.city || ''}`,
+    },
+    {
+      title: 'Ngày tạo',
+      render: (_, record) =>
+        record.createdAt ? formatDate(record.createdAt) : 'Không rõ',
+    },
+    {
+      title: 'Trạng thái',
+      render: (_, record) => {
+        const color =
+          record.status === 'Processing'
+            ? 'warning'
+            : record.status === 'Accepted'
+              ? 'success'
+              : 'error';
+
+        const text =
+          record.status === 'Processing'
+            ? 'Đang xử lý'
+            : record.status === 'Accepted'
+              ? 'Đã duyệt'
+              : 'Bị từ chối';
+
+        return <Tag color={color}>{text}</Tag>;
+      },
+    },
+    {
+      title: 'Thao tác',
+      render: (_, record) => (
+        <Button
+          type='primary'
+          size='small'
+          onClick={() => {
+            setSelectedForm(record);
+            setShowModal(true);
+          }}
         >
-          <div className='modal-dialog modal-lg' role='document'>
-            <div className='modal-content'>
-              <div className='modal-header'>
-                <h5 className='modal-title'>
-                  Chi tiết đơn đăng ký kỹ thuật viên
+          Xem
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <div className='d-flex justify-content-between mb-3'>
+        <h3>Danh sách đơn đăng ký thợ sửa chữa</h3>
+        <Select
+          value={filterStatus}
+          onChange={setFilterStatus}
+          style={{ width: 180 }}
+        >
+          <Option value='All'>Tất cả</Option>
+          <Option value='Processing'>Đang xử lý</Option>
+          <Option value='Accepted'>Đã duyệt</Option>
+          <Option value='Rejected'>Bị từ chối</Option>
+        </Select>
+      </div>
+
+      <Table
+        rowKey='id'
+        loading={isLoading}
+        columns={columns}
+        dataSource={filteredForms}
+        pagination={false}
+      />
+
+      <Pagination
+        className='mt-3 text-center'
+        current={currentPage}
+        pageSize={ITEMS_PER_PAGE}
+        total={totalItems}
+        onChange={setCurrentPage}
+      />
+
+      {/* ================= MODAL ================= */}
+      <Modal
+        open={showModal}
+        title='Chi tiết đơn đăng ký kỹ thuật viên'
+        width={900}
+        onCancel={() => setShowModal(false)}
+        footer={[
+          selectedForm?.status === 'Processing' && (
+            <button
+              key='accept'
+              className='btn btn-success'
+              onClick={() => {
+                handleStatusChange(selectedForm.id, 'Accepted');
+                setShowModal(false);
+              }}
+            >
+              Duyệt
+            </button>
+          ),
+          selectedForm?.status === 'Processing' && (
+            <button
+              key='reject'
+              className='btn btn-danger'
+              onClick={() => {
+                handleStatusChange(selectedForm.id, 'Rejected');
+                setShowModal(false);
+              }}
+            >
+              Từ chối
+            </button>
+          ),
+          <button
+            key='close'
+            className='btn btn-secondary'
+            onClick={() => setShowModal(false)}
+          >
+            Đóng
+          </button>,
+        ]}
+      >
+        {selectedForm && (
+          <div
+            className='container-fluid overflow-auto'
+            style={{
+              maxHeight: '70vh',
+            }}
+          >
+            <div className='row g-3'>
+              {/* Avatar */}
+              <div className='col-12 text-center'>
+                <Image
+                  width={120}
+                  height={120}
+                  style={{ borderRadius: '50%' }}
+                  src={
+                    userInfoMap[selectedForm.userId]?.avatar
+                      ? getImage(userInfoMap[selectedForm.userId].avatar)
+                      : ''
+                  }
+                  fallback='https://via.placeholder.com/120'
+                />
+                <h5 className='mt-2'>
+                  {userInfoMap[selectedForm.userId]?.fullName || 'Đang tải...'}
                 </h5>
-                <button
-                  type='button'
-                  className='btn-close'
-                  onClick={() => setShowModal(false)}
-                ></button>
               </div>
-              <div className='modal-body'>
-                <div className='row g-3'>
-                  {/* Avatar */}
-                  <div className='col-md-12 text-center'>
-                    <img
-                      src={
-                        userInfoMap[selectedForm.userId]?.avatar
-                          ? getImage(userInfoMap[selectedForm.userId].avatar)
-                          : 'Không có' // Đường dẫn đến ảnh mặc định
-                      }
-                      alt='avatar'
-                      className='rounded-circle mb-3'
-                      width='120'
-                      height='120'
-                    />
 
-                    <h5>
-                      {userInfoMap[selectedForm.userId]?.fullName ||
-                        'Đang tải...'}
-                    </h5>
-                  </div>
-
-                  {/* Số điện thoại và email */}
-                  <div className='col-md-6'>
-                    <label className='form-label'>Số điện thoại</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={userInfoMap[selectedForm.userId]?.phone || ''}
-                    />
-                  </div>
-                  <div className='col-md-6'>
-                    <label className='form-label'>Email</label>
-                    <input
-                      type='email'
-                      className='form-control'
-                      readOnly
-                      value={userInfoMap[selectedForm.userId]?.email || ''}
-                    />
-                  </div>
-
-                  {/* Địa chỉ chính */}
-                  <div className='col-md-12'>
-                    <label className='form-label'>Địa chỉ thường trú</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={mainAddressMap[selectedForm.userId] || 'Không rõ'}
-                    />
-                  </div>
-
-                  {/* Khu vực hoạt động */}
-                  <div className='col-md-12'>
-                    <label className='form-label'>Khu vực hoạt động</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={`${selectedForm.district || ''}, ${
-                        selectedForm.city || ''
-                      }`}
-                    />
-                  </div>
-                  <div className='col-md-6'>
-                    <label className='form-label'>Thiết bị</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={selectedForm.detail?.serviceDevice?.name || ''}
-                    />
-                  </div>
-
-                  {/* Kinh nghiệm và mô tả */}
-                  <div className='col-md-6'>
-                    <label className='form-label'>Số năm kinh nghiệm</label>
-                    <input
-                      type='number'
-                      className='form-control'
-                      readOnly
-                      value={selectedForm.detail?.yearsOfExperience || ''}
-                    />
-                  </div>
-                  <div className='col-md-6'>
-                    <label className='form-label'>Ngày gửi</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={formatDate(selectedForm.createdAt)}
-                    />
-                  </div>
-                  <div className='col-md-6'>
-                    <label className='form-label'>Trạng thái</label>
-                    <input
-                      type='text'
-                      className='form-control'
-                      readOnly
-                      value={getStatusText(selectedForm.status)}
-                    />
-                  </div>
-
-                  <div className='col-md-12'>
-                    <label className='form-label'>Mô tả</label>
-                    <textarea
-                      className='form-control'
-                      rows='2'
-                      readOnly
-                      value={selectedForm.detail?.description || ''}
-                    />
-                  </div>
-
-                  {/* Hình ảnh */}
-                  <div className='col-md-12'>
-                    <label className='form-label'>CCCD Mặt trước</label>
-                    <img
-                      src={
-                        selectedForm.cccdFront
-                          ? getImage(selectedForm.cccdFront)
-                          : 'Không có' // hoặc ảnh placeholder nếu không có CCCD
-                      }
-                      className='img-fluid rounded border'
-                      alt='cccd front'
-                    />
-                  </div>
-                  <div className='col-md-12'>
-                    <label className='form-label'>CCCD Mặt sau</label>
-                    <img
-                      src={
-                        selectedForm.cccdBack
-                          ? getImage(selectedForm.cccdBack)
-                          : 'Không có' // ảnh mặc định nếu không có CCCD mặt sau
-                      }
-                      className='img-fluid rounded border'
-                      alt='cccd back'
-                    />
-                  </div>
-                  <div className='col-md-12'>
-                    <label className='form-label'>Bằng cấp</label>
-                    <img
-                      src={
-                        selectedForm.detail?.degree
-                          ? getImage(selectedForm.detail.degree)
-                          : 'Không có'
-                      }
-                      className='img-fluid rounded border'
-                      alt='degree'
-                    />
-                  </div>
-                </div>
+              {/* Phone */}
+              <div className='col-md-6'>
+                <label className='form-label'>Số điện thoại</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={userInfoMap[selectedForm.userId]?.phone || ''}
+                />
               </div>
-              <div className='modal-footer'>
-                {selectedForm.status === 'Processing' && (
-                  <>
-                    <button
-                      className='btn btn-success'
-                      onClick={() => {
-                        handleStatusChange(selectedForm.id, 'Accepted');
-                        setShowModal(false);
-                      }}
-                    >
-                      Duyệt
-                    </button>
-                    <button
-                      className='btn btn-danger'
-                      onClick={() => {
-                        handleStatusChange(selectedForm.id, 'Canceled');
-                        setShowModal(false);
-                      }}
-                    >
-                      Từ chối
-                    </button>
-                  </>
-                )}
-                <button
-                  className='btn btn-secondary'
-                  onClick={() => setShowModal(false)}
-                >
-                  Đóng
-                </button>
+
+              {/* Email */}
+              <div className='col-md-6'>
+                <label className='form-label'>Email</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={userInfoMap[selectedForm.userId]?.email || ''}
+                />
+              </div>
+
+              {/* Address */}
+              <div className='col-md-12'>
+                <label className='form-label'>Địa chỉ thường trú</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={mainAddressMap[selectedForm.userId] || 'Không rõ'}
+                />
+              </div>
+
+              {/* Area */}
+              <div className='col-md-12'>
+                <label className='form-label'>Khu vực hoạt động</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={`${selectedForm.ward || ''}, ${
+                    selectedForm.city || ''
+                  }`}
+                />
+              </div>
+
+              {/* Device */}
+              <div className='col-md-6'>
+                <label className='form-label'>Thiết bị</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={selectedForm.detail?.serviceDevice?.name || ''}
+                />
+              </div>
+
+              {/* Experience */}
+              <div className='col-md-6'>
+                <label className='form-label'>Số năm kinh nghiệm</label>
+                <input
+                  className='form-control'
+                  readOnly
+                  value={selectedForm.detail?.yearsOfExperience || ''}
+                />
+              </div>
+
+              {/* Description */}
+              <div className='col-md-12'>
+                <label className='form-label'>Mô tả</label>
+                <textarea
+                  className='form-control'
+                  rows={2}
+                  readOnly
+                  value={selectedForm.detail?.description || ''}
+                />
+              </div>
+
+              {/* Images */}
+              <div className='col-md-4'>
+                <label className='form-label'>CCCD mặt trước</label>
+                <Image
+                  src={getImage(selectedForm.cccdFront)}
+                  width={200}
+                  style={{ maxHeight: 200, objectFit: 'contain' }}
+                  className='rounded border'
+                />
+              </div>
+
+              <div className='col-md-4'>
+                <label className='form-label'>CCCD mặt sau</label>
+                <Image
+                  src={getImage(selectedForm.cccdBack)}
+                  width={200}
+                  style={{ maxHeight: 200, objectFit: 'contain' }}
+                  className='rounded border'
+                />
+              </div>
+
+              <div className='col-md-4'>
+                <label className='form-label'>Bằng cấp</label>
+                <Image
+                  src={getImage(selectedForm.detail?.degree)}
+                  width={200}
+                  style={{ maxHeight: 200, objectFit: 'contain' }}
+                  className='rounded border'
+                />
               </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </Modal>
+    </>
   );
 };
 

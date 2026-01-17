@@ -1,46 +1,47 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from 'react';
 import {
   getAddressUser,
   getDevice,
   getInfo,
   getOrders,
   patchOrderCannel,
-} from "../../services/Api";
-import { formatDateTime } from "../../shared/utils";
-import { getImage } from "../../shared/utils/getImage";
-import { useNavigate } from "react-router-dom";
-import { ITEMS_PER_PAGE } from "../../shared/constants/app";
-
+} from '../../services/Api';
+import { formatDateTime } from '../../shared/utils';
+import { getImage } from '../../shared/utils/getImage';
+import { ITEMS_PER_PAGE } from '../../shared/constants/app';
+import OrderDetailModal from './OrderDetail';
+import { Button, message, Modal, Tabs, Table, Input, Tag } from 'antd';
+const { Search } = Input;
 const statusTabs = [
-  "Tất cả",
-  "Chờ xử lý",
-  "Đang sửa chữa",
-  "Đã hoàn thành",
-  "Đã hủy",
+  'Tất cả',
+  'Chờ xử lý',
+  'Đang sửa chữa',
+  'Đã hoàn thành',
+  'Đã hủy',
 ];
 
 const convertStatus = (status) => {
   switch (status) {
-    case "Pending":
-      return "Chờ xử lý";
-    case "InProgress":
-      return "Đang sửa chữa";
-    case "Completed":
-      return "Đã hoàn thành";
-    case "Canceled":
-      return "Đã hủy";
+    case 'Pending':
+      return 'Chờ xử lý';
+    case 'InProgress':
+      return 'Đang sửa chữa';
+    case 'Completed':
+      return 'Đã hoàn thành';
+    case 'Canceled':
+      return 'Đã hủy';
     default:
-      return "Không xác định";
+      return 'Không xác định';
   }
 };
 
 const AppointmentTable = () => {
   const [orders, setOrders] = useState([]);
-  const [activeTab, setActiveTab] = useState("Tất cả");
-  const [searchCode, setSearchCode] = useState("");
+  const [activeTab, setActiveTab] = useState('Tất cả');
+  const [searchCode, setSearchCode] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const navigate = useNavigate();
-
+  const [openModal, setOpenModal] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState(null);
   useEffect(() => {
     getOrders()
       .then(async (res) => {
@@ -64,180 +65,187 @@ const AppointmentTable = () => {
               ...order,
               rawStatus: order.status,
               statusLabel: convertStatus(order.status),
-              deviceName: device?.data.data?.name || "Không rõ",
-              repairmanName: repairman?.data.data?.fullName || "Chưa có thợ",
+              deviceName: device?.data.data?.name || 'Không rõ',
+              repairmanName: repairman?.data.data?.fullName || 'Chưa có thợ',
               repairmanAvatar: repairman?.data?.data?.avatar
                 ? getImage(repairman.data.data.avatar)
-                : "",
-              customerName: address?.data.data?.fullName || "Không rõ",
+                : '',
+              customerName: address?.data.data?.fullName || 'Không rõ',
               // customerAvatar: getImage(customer?.data?.avatar),
             };
-          })
+          }),
         );
 
         setOrders(enrichedOrders);
       })
-      .catch((error) => console.log("Lỗi khi tải đơn hàng!", error));
+      .catch((error) => console.log('Lỗi khi tải đơn hàng!', error));
   }, []);
 
   const filteredOrders = orders.filter((order) => {
     const matchTab =
-      activeTab === "Tất cả" || convertStatus(order.rawStatus) === activeTab;
+      activeTab === 'Tất cả' || convertStatus(order.rawStatus) === activeTab;
     const matchSearch = order.orderCode
       ?.toLowerCase()
       .includes(searchCode.toLowerCase());
     return matchTab && matchSearch;
   });
 
-  const totalPages = Math.ceil(filteredOrders.length / ITEMS_PER_PAGE);
   const paginatedOrders = filteredOrders.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    currentPage * ITEMS_PER_PAGE,
   );
 
-  const handleClickOrderCode = (id) => {
-    navigate(`/admin/order-detail/${id}`);
+  const handleClickOrderCode = (order) => {
+    setSelectedOrder(order.id);
+    setOpenModal(true);
   };
 
-  const renderStatusBadge = (status) => {
+  const renderStatusTag = (status) => {
     switch (status) {
-      case "Pending":
-        return <span className="badge bg-warning">Chờ xử lý</span>;
-      case "InProgress":
-        return <span className="badge bg-info">Đang sửa chữa</span>;
-      case "Completed":
-        return <span className="badge bg-success">Đã hoàn thành</span>;
-      case "Canceled":
-        return <span className="badge bg-danger">Đã hủy</span>;
+      case 'Pending':
+        return <Tag color='gold'>Chờ xử lý</Tag>;
+      case 'InProgress':
+        return <Tag color='blue'>Đang sửa chữa</Tag>;
+      case 'Completed':
+        return <Tag color='green'>Đã hoàn thành</Tag>;
+      case 'Canceled':
+        return <Tag color='red'>Đã hủy</Tag>;
       default:
-        return <span className="badge bg-secondary">Không xác định</span>;
+        return <Tag>Không xác định</Tag>;
     }
   };
-  const handleCancelOrder = async (id) => {
-    if (!window.confirm("Bạn có chắc chắn muốn hủy đơn hàng này không?"))
-      return;
 
-    try {
-      await patchOrderCannel(id); // gọi API huỷ
-      setOrders((prev) =>
-        prev.map((o) => (o.id === id ? { ...o, rawStatus: "Canceled" } : o))
-      );
-    } catch (err) {
-      console.error("Lỗi khi hủy đơn:", err);
-      alert("Hủy đơn hàng thất bại. Vui lòng thử lại.");
-    }
+  const handleCancelOrder = (id) => {
+    Modal.confirm({
+      title: 'Xác nhận hủy đơn hàng',
+      content: 'Bạn có chắc chắn muốn hủy đơn hàng này không?',
+      okText: 'Hủy đơn',
+      cancelText: 'Không',
+      okButtonProps: { danger: true },
+
+      onOk: async () => {
+        try {
+          await patchOrderCannel(id);
+
+          setOrders((prev) =>
+            prev.map((o) =>
+              o.id === id ? { ...o, rawStatus: 'Canceled' } : o,
+            ),
+          );
+
+          message.success('Hủy đơn hàng thành công');
+        } catch (err) {
+          console.error('Lỗi khi hủy đơn:', err);
+          message.error('Hủy đơn hàng thất bại. Vui lòng thử lại.');
+        }
+      },
+    });
   };
+  const columns = [
+    {
+      title: 'STT',
+      width: 60,
+      render: (_, __, index) => (currentPage - 1) * ITEMS_PER_PAGE + index + 1,
+    },
+    {
+      title: 'Mã đơn',
+      dataIndex: 'orderCode',
+      render: (_, record) => (
+        <Button
+          type='link'
+          className='p-0 fw-semibold'
+          onClick={() => handleClickOrderCode(record)}
+        >
+          {record.orderCode}
+        </Button>
+      ),
+    },
+    {
+      title: 'Khách hàng',
+      dataIndex: 'customerName',
+    },
+    {
+      title: 'Thợ sửa chữa',
+      dataIndex: 'repairmanName',
+    },
+    {
+      title: 'Thiết bị',
+      dataIndex: 'deviceName',
+    },
+    {
+      title: 'Thời gian hẹn',
+      dataIndex: 'repairDate',
+      render: formatDateTime,
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'rawStatus',
+      render: renderStatusTag,
+    },
+    {
+      title: 'Hành động',
+      render: (_, record) =>
+        record.rawStatus === 'Pending' && (
+          <Button
+            danger
+            size='small'
+            onClick={() => handleCancelOrder(record.id)}
+          >
+            Hủy đơn
+          </Button>
+        ),
+    },
+  ];
 
   return (
     <>
       {/* Tabs */}
-      <ul className="nav nav-tabs mb-3">
-        {statusTabs.map((tab, index) => (
-          <li className="nav-item" key={index}>
-            <button
-              className={`nav-link ${activeTab === tab ? "active" : ""}`}
-              onClick={() => {
-                setActiveTab(tab);
-                setCurrentPage(1);
-              }}
-            >
-              {tab}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => {
+          setActiveTab(key);
+          setCurrentPage(1);
+        }}
+        items={statusTabs.map((tab) => ({
+          key: tab,
+          label: tab,
+        }))}
+      />
 
       {/* Tìm kiếm */}
-      <div className="row mb-3">
-        <div className="col-md-12 mb-2 mb-md-0">
-          <input
-            type="text"
-            className="form-control"
-            placeholder="Tìm kiếm theo mã đơn hàng..."
-            value={searchCode}
-            onChange={(e) => {
-              setSearchCode(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-        </div>
-      </div>
+      <Search
+        placeholder='Tìm kiếm theo mã đơn hàng...'
+        allowClear
+        value={searchCode}
+        onChange={(e) => {
+          setSearchCode(e.target.value);
+          setCurrentPage(1);
+        }}
+        style={{ marginBottom: 16 }}
+      />
 
       {/* Bảng đơn hàng */}
-      <div className="table-responsive">
-        <table className="table table-hover table-center">
-          <thead>
-            <tr>
-              <th>STT</th>
-              <th>Mã đơn</th>
-              <th>Khách hàng</th>
-              <th>Thợ sửa chữa</th>
-              <th>Thiết bị</th>
-              <th>Thời gian hẹn</th>
-              <th>Trạng thái</th>
-              <th>Hành động</th>
-            </tr>
-          </thead>
-          <tbody>
-            {paginatedOrders.length > 0 ? (
-              paginatedOrders.map((app, index) => (
-                <tr key={index}>
-                  <td>{index + 1}</td>
-                  <td>
-                    <button
-                      className="btn btn-link text-dark p-0"
-                      onClick={() => handleClickOrderCode(app.id)}
-                    >
-                      {app.orderCode}
-                    </button>
-                  </td>
-                  <td>{app.customerName}</td>
-                  <td>{app.repairmanName}</td>
-                  <td>{app.deviceName}</td>
-                  <td>{formatDateTime(app.repairDate)}</td>
-                  <td>{renderStatusBadge(app.rawStatus)}</td>
-                  <td>
-                    {app.rawStatus === "Pending" && (
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={() => handleCancelOrder(app.id)}
-                      >
-                        Hủy đơn
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan="6" className="text-center">
-                  Không có đơn hàng nào
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        columns={columns}
+        dataSource={paginatedOrders}
+        rowKey='id'
+        pagination={{
+          current: currentPage,
+          pageSize: ITEMS_PER_PAGE,
+          total: filteredOrders.length,
+          onChange: (page) => setCurrentPage(page),
+        }}
+        locale={{ emptyText: 'Không có đơn hàng nào' }}
+      />
 
-      {/* Phân trang */}
-      {totalPages > 1 && (
-        <nav className="mt-3">
-          <ul className="pagination justify-content-center">
-            {Array.from({ length: totalPages }, (_, i) => (
-              <li
-                key={i}
-                className={`page-item ${currentPage === i + 1 ? "active" : ""}`}
-              >
-                <button
-                  className="page-link"
-                  onClick={() => setCurrentPage(i + 1)}
-                >
-                  {i + 1}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+      {openModal && (
+        <OrderDetailModal
+          id={selectedOrder}
+          onClose={() => {
+            setOpenModal(false);
+            setSelectedOrder(null);
+          }}
+        />
       )}
     </>
   );

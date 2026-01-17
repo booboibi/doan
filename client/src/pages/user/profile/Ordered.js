@@ -1,65 +1,87 @@
-/* eslint-disable no-script-url */
-/* eslint-disable jsx-a11y/anchor-is-valid */
-import React, { useContext, useState } from "react";
-import OrderedTab from "./OrderedTab";
-import RepairedTab from "./RepairedTab";
-import { AuthContext } from "../../../contexts/AuthContext";
+import React, { useContext, useState } from 'react';
+import { Tabs, Spin, Button } from 'antd';
+import OrderedTab from './OrderedTab';
+import RepairedTab from './RepairedTab';
+import { AuthContext } from '../../../contexts/AuthContext';
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import BookOrdersModal from '../BookOrders';
+import FindOrders from '../FindOrders';
 
 const Ordered = () => {
-  const {userInfo, loading} = useContext(AuthContext)
-  const userRole = userInfo?.data.role;
+  const { userInfo, loading } = useContext(AuthContext);
+  const userRole = userInfo?.data?.role;
+  const [openCreate, setOpenCreate] = useState(false);
+  const [openFindOrders, setOpenFindOrders] = useState(false);
 
-  const [activeTab, setActiveTab] = useState("ordered");
- if(!userInfo || loading) return <div>Đang tải thông tin.....</div>
+  const [activeTab, setActiveTab] = useState('ordered');
+
+  if (loading || !userInfo) {
+    return (
+      <div className='text-center py-5'>
+        <Spin />
+        <div className='mt-2'>Đang tải thông tin...</div>
+      </div>
+    );
+  }
+
+  const items = [
+    {
+      key: 'ordered',
+      label: 'Đơn hàng đã đặt',
+      children: <OrderedTab />,
+    },
+    ...(userRole === 'Repairman'
+      ? [
+          {
+            key: 'repaired',
+            label: 'Đơn hàng sửa chữa',
+            children: <RepairedTab />,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div>
-      <div className="card">
-        <div className="card-body pt-0">
-          {/* Tab Menu */}
-          <nav className="user-tabs mb-4">
-            <ul className="nav nav-tabs nav-tabs-bottom nav-justified">
-              <li className="nav-item">
-                <button
-                  className={`nav-link ${
-                    activeTab === "ordered" ? "active" : ""
-                  }`}
-                  onClick={() => setActiveTab("ordered")}
+    <>
+      <div className='card'>
+        <div className='card-body'>
+          {/* Header */}
+          <div className='d-flex justify-content-between align-items-center mb-3'>
+            <h4 className='mb-0'>Đơn hàng của tôi</h4>
+
+            <div className='d-flex gap-2'>
+              {/* Tìm đơn hàng – cho thợ */}
+              {userRole === 'Repairman' && (
+                <Button
+                  icon={<SearchOutlined />}
+                  onClick={() => setOpenFindOrders(true)}
                 >
-                  Đơn hàng đã đặt
-                </button>
-              </li>
-              {userRole === "Repairman" && (
-                <li className="nav-item">
-                  <button
-                    className={`nav-link ${
-                      activeTab === "repaired" ? "active" : ""
-                    }`}
-                    onClick={() => setActiveTab("repaired")}
-                  >
-                    Đơn hàng sửa chữa
-                  </button>
-                </li>
+                  Tìm đơn hàng
+                </Button>
               )}
-            </ul>
-          </nav>
 
-          {/* Tab Content */}
-          <div className="tab-content pt-0">
-            {activeTab === "ordered" && (
-              <div className="tab-pane fade show active">
-                <OrderedTab/>
-              </div>
-            )}
-
-            {activeTab === "repaired" && userRole === "Repairman" && (
-              <div className="tab-pane fade show active">
-                <RepairedTab/>
-              </div>
-            )}
+              {/* Tạo đơn – cho khách */}
+              <Button
+                type='primary'
+                icon={<PlusOutlined />}
+                onClick={() => setOpenCreate(true)}
+              >
+                Tạo đơn đặt
+              </Button>
+            </div>
           </div>
+
+          <Tabs activeKey={activeTab} onChange={setActiveTab} items={items} />
         </div>
       </div>
-    </div>
+      {openCreate && <BookOrdersModal onClose={() => setOpenCreate(false)} />}
+      {openFindOrders && (
+        <FindOrders
+          open={openFindOrders}
+          onClose={() => setOpenFindOrders(false)}
+        />
+      )}
+    </>
   );
 };
 

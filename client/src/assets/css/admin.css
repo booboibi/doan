@@ -737,11 +737,14 @@ h5,
 
 .admin .page-wrapper {
   margin-left: 240px;
-  padding-top: 60px;
+  padding-top: 0px;
   position: relative;
   -webkit-transition: all 0.4s ease;
   -ms-transition: all 0.4s ease;
   transition: all 0.4s ease;
+}
+.admin .page-wrapper .content.container-fluid{
+  padding-top: 0px !important;
 }
 @media (max-width: 991.98px) {
 .admin .page-wrapper {

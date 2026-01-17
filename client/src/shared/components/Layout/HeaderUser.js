@@ -8,7 +8,6 @@ import { CartContext } from '../../../contexts/CartContext';
 import { formatPrice } from '../../utils';
 import Profile from '../../../pages/user/profile/Profile';
 import {
-  faDashboard,
   faMapLocation,
   faPassport,
   faSignOut,
@@ -23,14 +22,23 @@ import {
   CustomerServiceOutlined,
   FileTextOutlined,
   HomeOutlined,
+  MessageOutlined,
   ShoppingCartOutlined,
   ShoppingOutlined,
 } from '@ant-design/icons';
 import ChangePassword from '../../../pages/user/profile/ChangePassword';
 import Address from '../../../pages/user/profile/Address';
+import LoginModal from '../../../pages/auth/Login';
+import RegisterModal from '../../../pages/auth/Register';
+import SupportModal from '../../../pages/user/Support';
+import CartModal from '../../../pages/user/CardModal';
 
 const HeaderUser = () => {
   const { userInfo, logout } = useContext(AuthContext);
+  const [navigateLogin, setNavigateLogin] = useState(false);
+  const [navigateRegister, setNavigateRegister] = useState(false);
+  const [openSupport, setOpenSupport] = useState(false);
+
   const [isView, setIsView] = useState(false);
   const [isAddress, setIsAddress] = useState(false);
   const [isChangePassword, setIsChangePassword] = useState(false);
@@ -119,15 +127,15 @@ const HeaderUser = () => {
     })),
   ];
 
+  const [openCart, setOpenCart] = useState(false);
+
   const cartItemsMenu = [
     {
       key: 'header',
       label: <strong>Giỏ hàng</strong>,
       disabled: true,
     },
-    {
-      type: 'divider',
-    },
+    { type: 'divider' },
 
     ...(cartItems.length === 0
       ? [
@@ -147,10 +155,13 @@ const HeaderUser = () => {
             key: i,
             label: (
               <Space className='w-100 justify-content-between'>
-                <div>
-                  <Link to='/cart' className='fw-semibold'>
+                <div
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setOpenCart(true)}
+                >
+                  <div className='fw-semibold'>
                     {item.deviceName || 'Không rõ'}
-                  </Link>
+                  </div>
                   <div className='text-muted small'>
                     {formatPrice(orderTotal)}
                   </div>
@@ -174,16 +185,38 @@ const HeaderUser = () => {
           {
             key: 'view-all',
             label: (
-              <Link to='/cart' className='fw-semibold text-primary'>
+              <span
+                className='fw-semibold text-primary'
+                style={{ cursor: 'pointer' }}
+                onClick={() => setOpenCart(true)}
+              >
                 Xem tất cả
-              </Link>
+              </span>
             ),
           },
         ]
       : []),
   ];
 
-  const menuItems = [
+  const guestMenuItems = [
+    {
+      key: '/',
+      icon: <HomeOutlined />,
+      label: <Link to='/'>Trang chủ</Link>,
+    },
+    {
+      key: 'services',
+      icon: <AppstoreOutlined />,
+      label: 'Dịch vụ',
+      children: [
+        {
+          key: '/services',
+          label: <Link to='/services'>Dịch vụ</Link>,
+        },
+      ],
+    },
+  ];
+  const authMenuItems = [
     {
       key: '/',
       icon: <HomeOutlined />,
@@ -210,10 +243,6 @@ const HeaderUser = () => {
       label: 'Đơn hàng',
       children: [
         {
-          key: '/book-orders',
-          label: <Link to='/book-orders'>Đặt lịch sửa chữa</Link>,
-        },
-        {
           key: '/user/ordered',
           label: <Link to='/user/ordered'>Quản lý đơn hàng</Link>,
         },
@@ -221,12 +250,8 @@ const HeaderUser = () => {
           key: '/user/ratting',
           label: <Link to='/user/ratting'>Đánh giá đơn hàng</Link>,
         },
-        ...(user?.role === 'Repairman' || !isLoggedIn
+        ...(user?.role === 'Repairman'
           ? [
-              {
-                key: '/find-orders',
-                label: <Link to='/find-orders'>Tìm đơn hàng</Link>,
-              },
               {
                 key: '/user/payment',
                 label: <Link to='/user/payment'>Thanh toán</Link>,
@@ -235,7 +260,7 @@ const HeaderUser = () => {
           : []),
       ],
     },
-    ...(user?.role === 'Repairman' || !isLoggedIn
+    ...(user?.role === 'Repairman'
       ? [
           {
             key: 'blogs',
@@ -243,33 +268,38 @@ const HeaderUser = () => {
             label: 'Bài viết',
             children: [
               {
-                key: '/user/create-blog',
-                label: <Link to='/user/create-blog'>Tạo bài viết</Link>,
+                key: '/user/blog-posted',
+                label: <Link to='/user/blog-posted'>Quản lý bài viết</Link>,
               },
               {
                 key: '/new-blog',
-                label: <Link to='/new-blog'>Bài viết mới</Link>,
+                label: <Link to='/new-blog'>Bài viết mới</Link>,  
               },
             ],
           },
         ]
       : []),
     {
-      key: 'support',
+      key: 'support-modal',
       icon: <CustomerServiceOutlined />,
-      label: 'Hỗ trợ',
-      children: [
-        {
-          key: '/support',
-          label: <Link to='/support'>Hỗ trợ</Link>,
-        },
-        {
-          key: '/user/chat',
-          label: <Link to='/user/chat'>Chat</Link>,
-        },
-      ],
+      label: (
+        <span
+          onClick={(e) => {
+            e.domEvent?.stopPropagation();
+            setOpenSupport(true);
+          }}
+        >
+          Hỗ trợ
+        </span>
+      ),
+    },
+    {
+      key: '/user/chat',
+      icon: <MessageOutlined />,
+      label: <Link to='/user/chat'>Chat</Link>,
     },
   ];
+
   return (
     <>
       <header className='header header-custom header-fixed header-one'>
@@ -280,20 +310,28 @@ const HeaderUser = () => {
                 <img src={logo} className='img-fluid' alt='Logo' />
               </Link>
             </div>
-            <div className='main-menu-wrapper'>
+            <div
+              className='main-menu-wrapper flex-grow-1 d-flex justify-content-center'
+              style={{
+                minWidth: '300px',
+              }}
+            >
               <Menu
                 mode='horizontal'
                 selectedKeys={[location.pathname]}
-                items={menuItems}
+                items={isLoggedIn ? authMenuItems : guestMenuItems}
                 style={{
+                  width: '100%',
+                  maxWidth: 'fit-content',
                   borderBottom: 'none',
                   backgroundColor: '#f2f6f6',
-                  flex: 1,
+                  justifyContent: 'center',
+                  minWidth: '600px',
                 }}
               />
             </div>
 
-            {isLoggedIn && (
+            {isLoggedIn ? (
               <ul className='nav header-navbar-rht'>
                 <li className='nav-item me-3'>
                   <Dropdown
@@ -343,6 +381,26 @@ const HeaderUser = () => {
                   </Dropdown>
                 </li>
               </ul>
+            ) : (
+              <ul className='nav align-items-center'>
+                <li className='nav-item me-2'>
+                  <button
+                    onClick={() => setNavigateLogin(true)}
+                    className='btn btn-primary rounded-pill px-3'
+                  >
+                    Đăng nhập
+                  </button>
+                </li>
+
+                <li className='nav-item'>
+                  <button
+                    onClick={() => setNavigateRegister(true)}
+                    className='btn btn-outline-primary rounded-pill px-3'
+                  >
+                    Đăng ký
+                  </button>
+                </li>
+              </ul>
             )}
           </nav>
         </div>
@@ -352,6 +410,12 @@ const HeaderUser = () => {
         <ChangePassword onClose={() => setIsChangePassword(false)} />
       )}
       {isAddress && <Address onClose={() => setIsAddress(false)} />}
+      {navigateLogin && <LoginModal onClose={() => setNavigateLogin(false)} />}
+      {navigateRegister && (
+        <RegisterModal onClose={() => setNavigateRegister(false)} />
+      )}
+      {openSupport && <SupportModal onClose={() => setOpenSupport(false)} />}
+      <CartModal open={openCart} onClose={() => setOpenCart(false)} />
     </>
   );
 };

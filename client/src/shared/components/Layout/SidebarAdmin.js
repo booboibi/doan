@@ -65,9 +65,9 @@ const SidebarAdmin = () => {
                 <Link to="/admin/report"><i className="fas fa-chart-line" /> <span>Báo cáo &amp; Thống kê</span></Link>
               </li>
 
-              <li className={currentPath === '/admin/setting' ? 'active' : ''}>
+              {/* <li className={currentPath === '/admin/setting' ? 'active' : ''}>
                 <Link to="/admin/setting"><i className="fas fa-cogs" /><span>Cài đặt hệ thống</span></Link>
-              </li>
+              </li> */}
             </ul>
           </div>
         </div>

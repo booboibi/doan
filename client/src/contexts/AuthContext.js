@@ -4,19 +4,17 @@ import { getInfo } from "../services/Api"; // API lấy thông tin user
 import { jwtDecode } from "jwt-decode";
 import { useNavigate } from "react-router-dom";
 
-// 1. Tạo context
 export const AuthContext = createContext();
 
-// 2. Provider để bọc toàn bộ app
 export const AuthProvider = ({ children }) => {
-  const [userInfo, setUserInfo] = useState(null); // Thông tin user
-  const [loading, setLoading] = useState(true); // Đợi gọi API xong
+  const [userInfo, setUserInfo] = useState(null); 
+  const [loading, setLoading] = useState(true); 
   const navigate = useNavigate();
 
   const logout = () => {
     localStorage.removeItem("accessToken");
     setUserInfo(null);
-    window.location.href = "/login";
+    window.location.href = "/";
   };
 
   useEffect(() => {
@@ -36,7 +34,7 @@ export const AuthProvider = ({ children }) => {
         console.error("Không tìm thấy userId trong token đã decode");
         setLoading(false);
         localStorage.removeItem("accessToken");
-        navigate("/login");
+        navigate("/");
         return;
       }
 
@@ -49,7 +47,7 @@ export const AuthProvider = ({ children }) => {
         console.error("Lỗi xác thực:", err);
         setUserInfo(null);
         localStorage.removeItem("accessToken");
-        navigate("/login");
+        navigate("/");
       } finally {
         setLoading(false);
       }

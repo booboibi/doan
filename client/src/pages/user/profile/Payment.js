@@ -1,186 +1,217 @@
-/* eslint-disable no-script-url */
-/* eslint-disable jsx-a11y/anchor-is-valid */
-import React, { useContext, useEffect, useState } from "react";
-import { AuthContext } from "../../../contexts/AuthContext";
+import { useContext, useMemo, useState } from 'react';
+import { AuthContext } from '../../../contexts/AuthContext';
 import {
   getDevice,
   getInfo,
   getOrders,
   getVATCurrent,
-} from "../../../services/Api";
-import { formatDateTime, formatPrice } from "../../../shared/utils";
-import { Link, useNavigate } from "react-router-dom";
+} from '../../../services/Api';
+import { formatDateTime, formatPrice } from '../../../shared/utils';
+import { Tabs, Table, Button, Tag, Spin } from 'antd';
+import { useQuery } from 'react-query';
+import OrderDetailModal from './OrderDetail';
+import PaymentDetailModal from './PaymentDetail';
 
 const Payment = () => {
-  const navigate = useNavigate();
   const { userInfo, loading } = useContext(AuthContext);
   const id = userInfo?.data.id;
-  const [orders, setOrders] = useState([]);
-  const [activeTab, setActiveTab] = useState("all");
-  const [vat, setVat] = useState(null);
+  const [viewDetail, setViewDetail] = useState({
+    id: null,
+    open: false,
+  });
+  const [viewPayment, setViewPayment] = useState({
+    id: null,
+    open: false,
+  });
 
-  useEffect(() => {
-    if (!id) return;
+  const { data: vat } = useQuery({
+    queryKey: ['vat-current'],
+    queryFn: async () => {
+      const res = await getVATCurrent();
+      return res.data.value;
+    },
+  });
 
-    getOrders({
-      params: {
-        status: "Completed",
-        repairmanId: id,
-      },
-    })
-      .then(async (res) => {
-        const orders = res.data.data.items;
-        const orderInfo = await Promise.all(
-          orders.map(async (item) => {
-            const customer = await getInfo(item.customerId);
-            const repairman = await getInfo(item.repairmanId);
-            const device = await getDevice(item.serviceDeviceId);
-            return {
-              ...item,
-              customerName: customer?.data?.data?.fullName,
-              repairmanName: repairman?.data?.data?.fullName,
-              deviceName: device?.data?.data?.name,
-              paid: item.paymentStatus === true,
-            };
-          })
-        );
-        setOrders(orderInfo);
-        console.log("Đơn hàng", orderInfo);
-      })
-      .catch((error) => console.log("Lỗi không tải được đơn hàng.", error));
-  }, [id]);
-  useEffect(() => {
-    getVATCurrent()
-      .then((res) => {
-        // console.log("Đây là phí dịch vụ", res.data.value);
-        setVat(res.data.value);
-      })
-      .catch((error) => console.log("Lỗi khi lấy phí dịch vụ: ", error));
-  }, []);
+  const { data: orders = [], isLoading } = useQuery({
+    enabled: !!id,
+    queryKey: ['completed-orders', id],
+    queryFn: async () => {
+      const res = await getOrders({
+        params: {
+          status: 'Completed',
+          repairmanId: id,
+        },
+      });
 
-  const unpaidOrders = orders.filter((order) => !order.paid);
-  const paidOrders = orders.filter((order) => order.paid);
+      const items = res.data.data.items;
 
-  const getFilteredOrders = () => {
-    switch (activeTab) {
-      case "unpaid":
-        return unpaidOrders;
-      case "paid":
-        return paidOrders;
-      default:
-        return orders;
-    }
-  };
+      return Promise.all(
+        items.map(async (item) => {
+          const [customer, repairman, device] = await Promise.all([
+            getInfo(item.customerId),
+            getInfo(item.repairmanId),
+            getDevice(item.serviceDeviceId),
+          ]);
 
-  const renderStatusButton = (paid) =>
-    paid ? (
-      <span className="btn btn-sm bg-success-light">
-        <i className="fas fa-check" /> Đã thanh toán
-      </span>
-    ) : (
-      <span className="btn btn-sm bg-warning-light">
-        <i className="fas fa-clock" /> Chưa thanh toán
-      </span>
-    );
+          return {
+            ...item,
+            customerName: customer?.data?.data?.fullName,
+            repairmanName: repairman?.data?.data?.fullName,
+            deviceName: device?.data?.data?.name,
+            paid: item.paymentStatus === true,
+          };
+        }),
+      );
+    },
+  });
 
-  if (!id || !userInfo || loading) return <div>Đang tải thông tin...</div>;
+  const unpaidOrders = useMemo(() => orders.filter((o) => !o.paid), [orders]);
+
+  const paidOrders = useMemo(() => orders.filter((o) => o.paid), [orders]);
+
+  const columns = [
+    {
+      title: '#',
+      render: (_, __, index) => index + 1,
+    },
+    {
+      title: 'Mã đơn',
+      dataIndex: 'orderCode',
+      render: (code, record) => (
+        <button
+          type='button'
+          className='btn btn-link p-0'
+          onClick={() =>
+            setViewDetail({
+              open: true,
+              id: record.id,
+            })
+          }
+        >
+          {code}
+        </button>
+      ),
+    },
+
+    {
+      title: 'Ngày hoàn thành',
+      dataIndex: 'completedAt',
+      render: formatDateTime,
+    },
+    {
+      title: 'Hạn thanh toán',
+      dataIndex: 'paymentTerm',
+      render: (value, record) => (
+        <span style={{ color: record.paid ? undefined : 'red' }}>
+          {formatDateTime(value)}
+        </span>
+      ),
+    },
+    {
+      title: 'Thiết bị',
+      dataIndex: 'deviceName',
+    },
+    {
+      title: 'Chi phí',
+      render: (_, record) => formatPrice(record.total * (vat || 1)),
+    },
+    {
+      title: 'Trạng thái',
+      render: (_, record) =>
+        record.paid ? (
+          <Tag color='green'>Đã thanh toán</Tag>
+        ) : (
+          <Tag color='orange'>Chưa thanh toán</Tag>
+        ),
+    },
+    {
+      title: 'Tương tác',
+      render: (_, record) => (
+        <Button
+          type='link'
+          onClick={() => setViewPayment({ id: record.id, open: true })}
+        >
+          Xem
+        </Button>
+      ),
+    },
+  ];
+
+  if (loading || !id) return <Spin />;
 
   return (
-    <div className="card">
-      <div className="card-body pt-0">
-        {/* Tabs */}
-        <nav className="user-tabs mb-4">
-          <ul className="nav nav-tabs nav-tabs-bottom nav-justified">
-            <li className="nav-item">
-              <button
-                className={`nav-link ${activeTab === "all" ? "active" : ""}`}
-                onClick={() => setActiveTab("all")}
-              >
-                Tất cả
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link ${activeTab === "unpaid" ? "active" : ""}`}
-                onClick={() => setActiveTab("unpaid")}
-              >
-                Chưa thanh toán{" "}
-                <span className="text-warning">({unpaidOrders.length})</span>
-              </button>
-            </li>
-            <li className="nav-item">
-              <button
-                className={`nav-link ${activeTab === "paid" ? "active" : ""}`}
-                onClick={() => setActiveTab("paid")}
-              >
-                Đã thanh toán
-              </button>
-            </li>
-          </ul>
-        </nav>
-
-        {/* Table */}
-        <div className="card card-table mb-0">
-          <div className="card-body">
-            <div className="table-responsive">
-              <table className="table table-hover table-center mb-0">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Mã đơn</th>
-                    <th>Ngày hoàn thành</th>
-                    <th>Hạn thanh toán</th>
-                    <th>Thiết bị</th>
-                    <th>Chi phí</th>
-                    <th>Trạng thái</th>
-                    <th>Tương tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getFilteredOrders().map((order, index) => (
-                    <tr key={order.id}>
-                      <td>{index + 1}</td>
-                      <td>
-                        <Link to={`/user/order-detail/${order.id}`}>
-                          {order.orderCode}
-                        </Link>
-                      </td>
-                      <td>{formatDateTime(order.completedAt)}</td>
-                      <td className={order.paid ? "" : "text-danger"}>
-                        {formatDateTime(order.paymentTerm)}
-                      </td>
-                      <td>{order.deviceName}</td>
-                      <td>{formatPrice(order.total * vat)}</td>
-                      <td>{renderStatusButton(order.paid)}</td>
-                      <td>
-                        <div className="table-action">
-                          <button
-                            className="btn btn-sm bg-info-light"
-                            onClick={() =>
-                              navigate(`/user/payment-detail/${order.id}`)
-                            }
-                          >
-                            <i className="far fa-eye" /> Xem
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {getFilteredOrders().length === 0 && (
-                    <tr>
-                      <td colSpan="8" className="text-center text-muted">
-                        Không có đơn hàng nào.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        {/* /Table */}
-      </div>
-    </div>
+    <>
+      <Tabs
+        defaultActiveKey='all'
+        items={[
+          {
+            key: 'all',
+            label: 'Tất cả',
+            children: (
+              <Table
+                rowKey='id'
+                loading={isLoading}
+                columns={columns}
+                dataSource={orders}
+                locale={{ emptyText: 'Không có đơn hàng nào' }}
+              />
+            ),
+          },
+          {
+            key: 'unpaid',
+            label: (
+              <>
+                Chưa thanh toán <Tag color='orange'>{unpaidOrders.length}</Tag>
+              </>
+            ),
+            children: (
+              <Table
+                rowKey='id'
+                loading={isLoading}
+                columns={columns}
+                dataSource={unpaidOrders}
+                locale={{ emptyText: 'Không có đơn hàng nào' }}
+              />
+            ),
+          },
+          {
+            key: 'paid',
+            label: 'Đã thanh toán',
+            children: (
+              <Table
+                rowKey='id'
+                loading={isLoading}
+                columns={columns}
+                dataSource={paidOrders}
+                locale={{ emptyText: 'Không có đơn hàng nào' }}
+              />
+            ),
+          },
+        ]}
+      />
+      {viewDetail.open && (
+        <OrderDetailModal
+          id={viewDetail.id}
+          onClose={() =>
+            setViewDetail({
+              open: false,
+              id: null,
+            })
+          }
+        />
+      )}
+      {viewPayment.open && (
+        <PaymentDetailModal
+          id={viewPayment.id}
+          onClose={() =>
+            setViewPayment({
+              open: false,
+              id: null,
+            })
+          }
+        />
+      )}
+    </>
   );
 };
 
