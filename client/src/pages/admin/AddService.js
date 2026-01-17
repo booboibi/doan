@@ -1,5 +1,18 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState } from 'react';
+import {
+  Modal,
+  Tabs,
+  Form,
+  Input,
+  Select,
+  InputNumber,
+  Button,
+  message,
+  Space,
+} from 'antd';
+import { useNavigate } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from 'react-query';
+
 import {
   postServices,
   getServices,
@@ -7,301 +20,263 @@ import {
   postDeviceDetails,
   getServiceDevices,
   getDeviceDetails,
-} from "../../services/Api";
-import CommonModal from "../../shared/components/CommonModal";
+} from '../../services/Api';
 
-const AddService = () => {
-  const [activeTab, setActiveTab] = useState("service");
-  const [formValues, setFormValues] = useState({
-    name: "",
-    description: "",
-    minPrice: "",
-    selectedServiceId: "",
-    selectedDeviceId: "",
-  });
-  const [services, setServices] = useState([]);
-  const [devices, setDevices] = useState([]);
-  const [deviceDetails, setDeviceDetails] = useState([]);
-  const [modalData, setModalData] = useState({
-    show: false,
-    type: "",
-    title: "",
-    payload: null,
-  });
+const { TabPane } = Tabs;
+const { Option } = Select;
 
+const AddServiceModal = ({ open = true, onClose }) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    const fetchServices = async () => {
-      try {
-        const res = await getServices();
-        setServices(res.data.data.items || []);
-      } catch (err) {
-        console.error("Lỗi tải ngành:", err);
-      }
-    };
-    fetchServices();
-  }, []);
+  const [activeTab, setActiveTab] = useState('service');
+  const [selectedServiceId, setSelectedServiceId] = useState(null);
+  const [selectedDeviceId, setSelectedDeviceId] = useState(null);
 
-  useEffect(() => {
-    const fetchDevices = async () => {
-      if ((activeTab === "device" || activeTab === "detail") && formValues.selectedServiceId) {
-        try {
-          const res = await getServiceDevices(formValues.selectedServiceId);
-          setDevices(res.data.data.items || []);
-        } catch (err) {
-          console.error("Lỗi tải thiết bị:", err);
-        }
-      }
-    };
-    fetchDevices();
-  }, [activeTab, formValues.selectedServiceId]);
+  const [serviceForm] = Form.useForm();
+  const [deviceForm] = Form.useForm();
+  const [detailForm] = Form.useForm();
 
-  useEffect(() => {
-    const fetchDetails = async () => {
-      if (activeTab === "detail" && formValues.selectedServiceId && formValues.selectedDeviceId) {
-        try {
-          const res = await getDeviceDetails(
-            formValues.selectedServiceId,
-            formValues.selectedDeviceId
-          );
-          setDeviceDetails(res.data.data.items || []);
-        } catch (err) {
-          console.error("Lỗi tải chi tiết thiết bị:", err);
-        }
-      }
-    };
-    fetchDetails();
-  }, [activeTab, formValues.selectedServiceId, formValues.selectedDeviceId]);
+  /* ================= QUERIES ================= */
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormValues((prev) => ({ ...prev, [name]: value }));
+  const { data: services = [] } = useQuery(
+    ['services'],
+    async () => (await getServices()).data.data.items,
+  );
+
+  const { data: devices = [] } = useQuery(
+    ['service-devices', selectedServiceId],
+    async () => (await getServiceDevices(selectedServiceId)).data.data.items,
+    { enabled: !!selectedServiceId },
+  );
+
+  const { data: deviceDetails = [] } = useQuery(
+    ['device-details', selectedServiceId, selectedDeviceId],
+    async () =>
+      (await getDeviceDetails(selectedServiceId, selectedDeviceId)).data.data
+        .items,
+    { enabled: !!selectedServiceId && !!selectedDeviceId },
+  );
+
+  /* ================= MUTATIONS ================= */
+
+  const addServiceMutation = useMutation(postServices, {
+    onSuccess: () => {
+      message.success('Thêm ngành thành công');
+      serviceForm.resetFields();
+      queryClient.invalidateQueries(['services']);
+      queryClient.invalidateQueries(['services-tree']);
+    },
+  });
+
+  const addDeviceMutation = useMutation(
+    ({ serviceId, data }) => postServiceDevices(serviceId, data),
+    {
+      onSuccess: () => {
+        message.success('Thêm thiết bị thành công');
+        deviceForm.resetFields();
+        queryClient.invalidateQueries(['service-devices', selectedServiceId]);
+        queryClient.invalidateQueries(['services-tree']);
+      },
+    },
+  );
+
+  const addDetailMutation = useMutation(
+    ({ serviceId, deviceId, data }) =>
+      postDeviceDetails(serviceId, deviceId, data),
+    {
+      onSuccess: () => {
+        message.success('Thêm chi tiết thành công');
+        detailForm.resetFields();
+        queryClient.invalidateQueries([
+          'device-details',
+          selectedServiceId,
+          selectedDeviceId,
+        ]);
+        queryClient.invalidateQueries(['services-tree']);
+      },
+    },
+  );
+
+  /* ================= SUBMIT ================= */
+
+  const submitService = (values) => {
+    const name = values.name.trim().toLowerCase();
+    if (services.some((s) => s.name.toLowerCase() === name)) {
+      return message.error('Tên ngành đã tồn tại');
+    }
+    addServiceMutation.mutate(values);
   };
 
-  const validateForm = () => {
-    if (!formValues.name.trim()) throw new Error("Tên không được để trống");
-
-    const nameTrimmed = formValues.name.trim().toLowerCase();
-
-    if (activeTab === "service") {
-      const isDuplicate = services.some((s) => s.name.toLowerCase() === nameTrimmed);
-      if (isDuplicate) throw new Error("Tên ngành đã tồn tại, vui lòng chọn tên khác");
+  const submitDevice = (values) => {
+    const name = values.name.trim().toLowerCase();
+    if (devices.some((d) => d.name.toLowerCase() === name)) {
+      return message.error('Thiết bị đã tồn tại trong ngành này');
     }
-
-    if (activeTab === "device") {
-      if (!formValues.selectedServiceId) throw new Error("Vui lòng chọn ngành dịch vụ");
-      const isDuplicate = devices.some((d) => d.name.toLowerCase() === nameTrimmed);
-      if (isDuplicate) throw new Error("Tên thiết bị đã tồn tại trong ngành này");
-    }
-
-    if (activeTab === "detail") {
-      if (!formValues.selectedServiceId) throw new Error("Vui lòng chọn ngành dịch vụ");
-      if (!formValues.selectedDeviceId) throw new Error("Vui lòng chọn thiết bị");
-      const isDuplicate = deviceDetails.some((dt) => dt.name.toLowerCase() === nameTrimmed);
-      if (isDuplicate) throw new Error("Tên chi tiết sửa chữa đã tồn tại trong thiết bị này");
-      if (!formValues.minPrice || parseInt(formValues.minPrice) <= 0)
-        throw new Error("Giá phải lớn hơn 0");
-    }
-  };
-
-  const resetForm = () => {
-    setFormValues({
-      name: "",
-      description: "",
-      minPrice: "",
-      selectedServiceId: "",
-      selectedDeviceId: "",
+    addDeviceMutation.mutate({
+      serviceId: values.selectedServiceId,
+      data: values,
     });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      validateForm();
-
-      if (activeTab === "service") {
-        await postServices({ name: formValues.name, description: formValues.description });
-      } else if (activeTab === "device") {
-        await postServiceDevices(formValues.selectedServiceId, {
-          name: formValues.name,
-          description: formValues.description,
-        });
-      } else if (activeTab === "detail") {
-        await postDeviceDetails(formValues.selectedServiceId, formValues.selectedDeviceId, {
-          name: formValues.name,
-          description: formValues.description,
-          minPrice: parseInt(formValues.minPrice),
-        });
-      }
-
-      setModalData({
-        show: true,
-        type: "notify",
-        title: "Thêm thành công",
-        payload: {
-          message: `Bạn đã thêm ${
-            activeTab === "service"
-              ? "ngành"
-              : activeTab === "device"
-              ? "thiết bị"
-              : "chi tiết sửa chữa"
-          } thành công.\nBạn có muốn thêm nữa không?`,
-          showActions: true,
-        },
-      });
-
-      resetForm();
-    } catch (err) {
-      console.error("Lỗi thêm:", err);
-      setModalData({
-        show: true,
-        type: "notify",
-        title: "Thêm thất bại",
-        payload: {
-          message: err.message || "Có lỗi xảy ra khi thêm.",
-          showActions: false,
-        },
-      });
+  const submitDetail = (values) => {
+    const name = values.name.trim().toLowerCase();
+    if (deviceDetails.some((d) => d.name.toLowerCase() === name)) {
+      return message.error('Chi tiết sửa chữa đã tồn tại');
     }
+    addDetailMutation.mutate({
+      serviceId: values.selectedServiceId,
+      deviceId: values.selectedDeviceId,
+      data: { ...values, minPrice: Number(values.minPrice) },
+    });
   };
 
   return (
-    <div className="container mt-4">
-      <h3>Thêm mới</h3>
-
-      <ul className="nav nav-tabs mb-4">
-        <li className="nav-item">
-          <button
-            className={`nav-link ${activeTab === "service" ? "active" : ""}`}
-            onClick={() => setActiveTab("service")}
-          >
-            Ngành dịch vụ
-          </button>
-        </li>
-        <li className="nav-item">
-          <button
-            className={`nav-link ${activeTab === "device" ? "active" : ""}`}
-            onClick={() => setActiveTab("device")}
-          >
-            Thiết bị
-          </button>
-        </li>
-        <li className="nav-item">
-          <button
-            className={`nav-link ${activeTab === "detail" ? "active" : ""}`}
-            onClick={() => setActiveTab("detail")}
-          >
-            Chi tiết sửa chữa
-          </button>
-        </li>
-      </ul>
-
-      <form onSubmit={handleSubmit}>
-        {(activeTab === "device" || activeTab === "detail") && (
-          <div className="mb-3">
-            <label className="form-label">Chọn ngành dịch vụ</label>
-            <select
-              className="form-select"
-              name="selectedServiceId"
-              value={formValues.selectedServiceId}
-              onChange={handleChange}
-              required
+    <Modal
+      open={open}
+      title='Thêm mới dịch vụ'
+      width={600}
+      onCancel={onClose || (() => navigate(-1))}
+      footer={null}
+      destroyOnClose
+    >
+      <Tabs activeKey={activeTab} onChange={setActiveTab}>
+        {/* ===== TAB SERVICE ===== */}
+        <TabPane tab='Ngành dịch vụ' key='service'>
+          <Form form={serviceForm} layout='vertical' onFinish={submitService}>
+            <Form.Item
+              label='Tên ngành'
+              name='name'
+              rules={[{ required: true }]}
             >
-              <option value="">-- Chọn ngành --</option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              <Input />
+            </Form.Item>
 
-        {activeTab === "detail" && (
-          <div className="mb-3">
-            <label className="form-label">Chọn thiết bị</label>
-            <select
-              className="form-select"
-              name="selectedDeviceId"
-              value={formValues.selectedDeviceId}
-              onChange={handleChange}
-              required
+            <Form.Item label='Mô tả' name='description'>
+              <Input.TextArea rows={3} />
+            </Form.Item>
+
+            <Space>
+              <Button
+                type='primary'
+                htmlType='submit'
+                loading={addServiceMutation.isLoading}
+              >
+                Lưu
+              </Button>
+              <Button onClick={onClose}>Huỷ</Button>
+            </Space>
+          </Form>
+        </TabPane>
+
+        {/* ===== TAB DEVICE ===== */}
+        <TabPane tab='Thiết bị' key='device'>
+          <Form form={deviceForm} layout='vertical' onFinish={submitDevice}>
+            <Form.Item
+              label='Ngành dịch vụ'
+              name='selectedServiceId'
+              rules={[{ required: true }]}
             >
-              <option value="">-- Chọn thiết bị --</option>
-              {devices.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              <Select onChange={(v) => setSelectedServiceId(v)}>
+                {services.map((s) => (
+                  <Option key={s.id} value={s.id}>
+                    {s.name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
 
-        <div className="mb-3">
-          <label className="form-label">
-            Tên {activeTab === "service" ? "ngành" : activeTab === "device" ? "thiết bị" : "chi tiết"}
-          </label>
-          <input
-            type="text"
-            className="form-control"
-            name="name"
-            required
-            value={formValues.name}
-            onChange={handleChange}
-          />
-        </div>
+            <Form.Item
+              label='Tên thiết bị'
+              name='name'
+              rules={[{ required: true }]}
+            >
+              <Input />
+            </Form.Item>
 
-        <div className="mb-3">
-          <label className="form-label">Mô tả</label>
-          <textarea
-            className="form-control"
-            name="description"
-            rows={3}
-            value={formValues.description}
-            onChange={handleChange}
-          />
-        </div>
+            <Form.Item label='Mô tả' name='description'>
+              <Input.TextArea rows={3} />
+            </Form.Item>
 
-        {activeTab === "detail" && (
-          <div className="mb-3">
-            <label className="form-label">Giá (VNĐ)</label>
-            <input
-              type="number"
-              className="form-control"
-              name="minPrice"
-              value={formValues.minPrice}
-              onChange={handleChange}
-            />
-          </div>
-        )}
+            <Space>
+              <Button
+                type='primary'
+                htmlType='submit'
+                loading={addDeviceMutation.isLoading}
+              >
+                Lưu
+              </Button>
+              <Button onClick={onClose}>Huỷ</Button>
+            </Space>
+          </Form>
+        </TabPane>
 
-        <button type="submit" className="btn btn-success">
-          Lưu {activeTab === "service" ? "ngành" : activeTab === "device" ? "thiết bị" : "chi tiết"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary ms-2"
-          onClick={() => navigate(-1)}
-        >
-          Huỷ
-        </button>
-      </form>
+        {/* ===== TAB DETAIL ===== */}
+        <TabPane tab='Chi tiết sửa chữa' key='detail'>
+          <Form form={detailForm} layout='vertical' onFinish={submitDetail}>
+            <Form.Item
+              label='Ngành dịch vụ'
+              name='selectedServiceId'
+              rules={[{ required: true }]}
+            >
+              <Select onChange={(v) => setSelectedServiceId(v)}>
+                {services.map((s) => (
+                  <Option key={s.id} value={s.id}>
+                    {s.name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
 
-      <CommonModal
-        show={modalData.show}
-        type={modalData.type}
-        title={modalData.title}
-        payload={modalData.payload}
-        onClose={() => {
-          setModalData({ show: false, type: "", title: "", payload: null });
-        }}
-        onSubmit={() => {
-          navigate("/admin/list-service");
-        }}
-      />
-    </div>
+            <Form.Item
+              label='Thiết bị'
+              name='selectedDeviceId'
+              rules={[{ required: true }]}
+            >
+              <Select onChange={(v) => setSelectedDeviceId(v)}>
+                {devices.map((d) => (
+                  <Option key={d.id} value={d.id}>
+                    {d.name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+
+            <Form.Item
+              label='Tên chi tiết'
+              name='name'
+              rules={[{ required: true }]}
+            >
+              <Input />
+            </Form.Item>
+
+            <Form.Item
+              label='Giá tối thiểu (VNĐ)'
+              name='minPrice'
+              rules={[{ required: true }]}
+            >
+              <InputNumber min={1} style={{ width: '100%' }} />
+            </Form.Item>
+
+            <Form.Item label='Mô tả' name='description'>
+              <Input.TextArea rows={3} />
+            </Form.Item>
+
+            <Space>
+              <Button
+                type='primary'
+                htmlType='submit'
+                loading={addDetailMutation.isLoading}
+              >
+                Lưu
+              </Button>
+              <Button onClick={onClose}>Huỷ</Button>
+            </Space>
+          </Form>
+        </TabPane>
+      </Tabs>
+    </Modal>
   );
 };
 
-export default AddService;
+export default AddServiceModal;

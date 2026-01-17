@@ -45262,10 +45262,6 @@ ul li {
 /* Auth */
 /* container-auth */
 
-.container-auth {
-  margin: 30px;
-}
-
 .container-auth .background-container-auth {
   display: grid;
   place-items: center;
@@ -45276,11 +45272,8 @@ ul li {
 
 .container-auth .login-container {
   width: 100%;
-  padding: 20px;
   box-sizing: border-box;
   background-color: #ffffff;
-  border-radius: 10px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
 }
 
 .container-auth .login-container h1 {

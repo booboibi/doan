@@ -1,51 +1,56 @@
-import React, { useState } from "react";
+import React from "react";
+import { Modal, Avatar, Descriptions, Tag } from "antd";
 
-const Profile = () => {
-  const [adminInfo] = useState({
-    name: "Admin Hệ thống",
-    email: "admin@example.com",
-    phone: "0123 456 789",
-    address: "123 Hoàng Quốc Việt, Hà Nội",
-    createdAt: "01/01/2024",
-    avatar: "https://i.pravatar.cc/150?img=10",
-    role: "Quản trị viên",
-    gender: "Nam",
-    dob: "15/05/1995",
-    status: "Đang hoạt động"
-  });
+const ProfileModal = ({ open, onClose, adminInfo }) => {
+  if (!adminInfo) return null;
 
   return (
-    <div className="container py-4">
-      <div className="card shadow-sm">
-        <div className="card-body d-flex">
-          <img
-            src={adminInfo.avatar}
-            alt="Admin Avatar"
-            className="rounded-circle me-4"
-            width={100}
-            height={100}
-          />
-          <div>
-            <h3 className="mb-1">{adminInfo.name}</h3>
-            <p className="text-muted">{adminInfo.role}</p>
-            <div className="row mt-3">
-              <div className="col-md-6">
-                <p><strong>Email:</strong> {adminInfo.email}</p>
-                <p><strong>Điện thoại:</strong> {adminInfo.phone}</p>
-                <p><strong>Giới tính:</strong> {adminInfo.gender}</p>
-              </div>
-              <div className="col-md-6">
-                <p><strong>Địa chỉ:</strong> {adminInfo.address}</p>
-                <p><strong>Ngày sinh:</strong> {adminInfo.dob}</p>
-                <p><strong>Ngày tạo tài khoản:</strong> {adminInfo.createdAt}</p>
-                <p><strong>Trạng thái:</strong> {adminInfo.status}</p>
-              </div>
-            </div>
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      title="Hồ sơ quản trị viên"
+      width={700}
+      destroyOnClose
+    >
+      <div style={{ display: "flex", gap: 24, marginBottom: 24 }}>
+        <Avatar
+          src={adminInfo.avatar}
+          size={100}
+        />
+        <div>
+          <h3 style={{ marginBottom: 4 }}>{adminInfo.name}</h3>
+          <Tag color="blue">{adminInfo.role}</Tag>
+          <div style={{ marginTop: 8 }}>
+            <Tag color={adminInfo.status === "Đang hoạt động" ? "green" : "red"}>
+              {adminInfo.status}
+            </Tag>
           </div>
         </div>
       </div>
-    </div>
+
+      <Descriptions bordered column={2}>
+        <Descriptions.Item label="Email">
+          {adminInfo.email}
+        </Descriptions.Item>
+        <Descriptions.Item label="Điện thoại">
+          {adminInfo.phone}
+        </Descriptions.Item>
+        <Descriptions.Item label="Giới tính">
+          {adminInfo.gender}
+        </Descriptions.Item>
+        <Descriptions.Item label="Ngày sinh">
+          {adminInfo.dob}
+        </Descriptions.Item>
+        <Descriptions.Item label="Địa chỉ" span={2}>
+          {adminInfo.address}
+        </Descriptions.Item>
+        <Descriptions.Item label="Ngày tạo tài khoản" span={2}>
+          {adminInfo.createdAt}
+        </Descriptions.Item>
+      </Descriptions>
+    </Modal>
   );
 };
 
-export default Profile;
+export default ProfileModal;

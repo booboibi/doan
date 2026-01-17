@@ -14,7 +14,7 @@ const OrderCard = ({ order, onClick, onReject }) => {
             <div className="mt-2">
               <small className="text-muted">
                 <i className="fas fa-map-marker-alt text-danger me-1"></i>
-                {order?.addressWard}, {order?.addressDistrict}
+                {order?.addressWard}, {order?.addressCity}
               </small>
             </div>
           </div>

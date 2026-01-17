@@ -1,216 +1,182 @@
-import React, { useEffect, useState } from "react";
+import React, { useState, useMemo } from 'react';
+import { Table, Tabs, Input, Tag, Button, Space, Badge } from 'antd';
+import { useQuery } from 'react-query';
+
 import {
   getDevice,
   getInfo,
   getOrders,
   getVATCurrent,
-} from "../../services/Api";
-import { formatDateTime, formatPrice } from "../../shared/utils";
-import { ITEMS_PER_PAGE } from "../../shared/constants/app";
+} from '../../services/Api';
+import { formatDateTime, formatPrice } from '../../shared/utils';
+import { ITEMS_PER_PAGE } from '../../shared/constants/app';
+
+const { TabPane } = Tabs;
 
 const Payment = () => {
-  const [orders, setOrders] = useState([]);
-  const [vat, setVat] = useState(0); // sửa từ "" -> 0
-  const [activeTab, setActiveTab] = useState("all");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [orderRes, vatRes] = await Promise.all([
-          getOrders({ params: { status: "Completed" } }),
-          getVATCurrent(),
+  /* =======================
+      QUERY ORDERS + VAT
+  ======================= */
+  const { data, isLoading } = useQuery(['payment-orders'], async () => {
+    const [orderRes, vatRes] = await Promise.all([
+      getOrders({ params: { status: 'Completed' } }),
+      getVATCurrent(),
+    ]);
+
+    const vat = vatRes?.data?.value || 0;
+
+    const enriched = await Promise.all(
+      orderRes.data.data.items.map(async (item) => {
+        const [repairmanRes, deviceRes] = await Promise.all([
+          getInfo(item.repairmanId),
+          getDevice(item.serviceDeviceId),
         ]);
 
-        const vatValue = vatRes?.data.value || 0;
-        setVat(vatValue);
-        // console.log(vat)
+        return {
+          ...item,
+          repairmanName: repairmanRes?.data?.data?.fullName,
+          deviceName: deviceRes?.data?.data?.name,
+          paid: item.paymentStatus === true,
+          amount: item.total * vat,
+        };
+      }),
+    );
 
-        const orderInfo = await Promise.all(
-          orderRes.data.data.items.map(async (item) => {
-            const [repairmanRes, deviceRes] = await Promise.all([
-              getInfo(item.repairmanId),
-              getDevice(item.serviceDeviceId),
-            ]);
+    return { orders: enriched, vat };
+  });
 
-            return {
-              ...item,
-              repairmanName: repairmanRes?.data.data?.fullName,
-              deviceName: deviceRes?.data.data?.name,
-              paid: item.paymentStatus === true,
-            };
-          })
-        );
+  const orders = React.useMemo(() => {
+    return data?.orders ?? [];
+  }, [data]);
 
-        setOrders(orderInfo);
-        // console.log(orderInfo)
-      } catch (error) {
-        console.error("Lỗi khi lấy đơn hàng hoặc VAT:", error);
-      }
-    };
-
-    fetchData();
-  }, []);
-
-  // Lọc và phân trang
-  const getFilteredOrders = () => {
-    let filtered = orders;
+  const filteredOrders = useMemo(() => {
+    let result = orders;
 
     if (searchTerm) {
-      filtered = filtered.filter((order) =>
-        order.orderCode?.toLowerCase().includes(searchTerm.toLowerCase())
+      result = result.filter((o) =>
+        o.orderCode?.toLowerCase().includes(searchTerm.toLowerCase()),
       );
     }
 
-    switch (activeTab) {
-      case "unpaid":
-        filtered = filtered.filter((o) => !o.paid);
-        break;
-      case "paid":
-        filtered = filtered.filter((o) => o.paid);
-        break;
-      default:
-        break;
+    if (activeTab === 'unpaid') {
+      result = result.filter((o) => !o.paid);
     }
 
-    return filtered.slice(
-      (currentPage - 1) * ITEMS_PER_PAGE,
-      currentPage * ITEMS_PER_PAGE
-    );
-  };
+    if (activeTab === 'paid') {
+      result = result.filter((o) => o.paid);
+    }
 
-  const totalFilteredOrders = orders
-    .filter((order) =>
-      order.orderCode?.toLowerCase().includes(searchTerm.toLowerCase())
-    )
-    .filter((order) =>
-      activeTab === "unpaid"
-        ? !order.paid
-        : activeTab === "paid"
-        ? order.paid
-        : true
-    );
+    return result;
+  }, [orders, searchTerm, activeTab]);
 
-  const totalPages = Math.ceil(totalFilteredOrders.length / ITEMS_PER_PAGE);
-
-  const renderStatusButton = (paid) =>
-    paid ? (
-      <span className="btn btn-sm bg-success-light">
-        <i className="fas fa-check" /> Đã thanh toán
-      </span>
-    ) : (
-      <span className="btn btn-sm bg-warning-light">
-        <i className="fas fa-clock" /> Chưa thanh toán
-      </span>
-    );
+  /* =======================
+      TABLE COLUMNS
+  ======================= */
+  const columns = [
+    {
+      title: 'STT',
+      render: (_, __, index) => (currentPage - 1) * ITEMS_PER_PAGE + index + 1,
+    },
+    {
+      title: 'Mã đơn hàng',
+      dataIndex: 'orderCode',
+    },
+    {
+      title: 'Tên KTV',
+      dataIndex: 'repairmanName',
+    },
+    {
+      title: 'Dịch vụ',
+      dataIndex: 'deviceName',
+    },
+    {
+      title: 'Số tiền',
+      render: (_, record) => formatPrice(record.amount),
+    },
+    {
+      title: 'Hạn thanh toán',
+      render: (_, record) => (
+        <span style={{ color: 'red' }}>
+          {formatDateTime(record.paymentTerm)}
+        </span>
+      ),
+    },
+    {
+      title: 'Trạng thái',
+      render: (_, record) =>
+        record.paid ? (
+          <Tag color='success'>Đã thanh toán</Tag>
+        ) : (
+          <Tag color='warning'>Chưa thanh toán</Tag>
+        ),
+    },
+    {
+      title: 'Hành động',
+      render: (_, record) =>
+        !record.paid && (
+          <Button danger size='small'>
+            Nhắc nhở
+          </Button>
+        ),
+    },
+  ];
 
   return (
-    <div className="card">
-      <div className="card-body pt-0">
-        <nav className="user-tabs mb-4">
-          <ul className="nav nav-tabs nav-tabs-bottom nav-justified">
-            {["all", "unpaid", "paid"].map((tab) => (
-              <li className="nav-item" key={tab}>
-                <button
-                  className={`nav-link ${activeTab === tab ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveTab(tab);
-                    setCurrentPage(1);
-                  }}
-                >
-                  {tab === "all"
-                    ? "Tất cả"
-                    : tab === "unpaid"
-                    ? `Chưa thanh toán (${
-                        orders.filter((o) => !o.paid).length
-                      })`
-                    : "Đã thanh toán"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+    <>
+      {/* ===== TABS ===== */}
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => {
+          setActiveTab(key);
+          setCurrentPage(1);
+        }}
+      >
+        <TabPane tab='Tất cả' key='all' />
+        <TabPane
+          tab={
+            <Space>
+              Chưa thanh toán
+              <Badge
+                count={orders.filter((o) => !o.paid).length}
+                style={{ backgroundColor: '#faad14' }}
+              />
+            </Space>
+          }
+          key='unpaid'
+        />
+        <TabPane tab='Đã thanh toán' key='paid' />
+      </Tabs>
 
-        <div className="mb-3">
-          <input
-            type="text"
-            className="form-control w-100"
-            placeholder="Tìm theo mã đơn hàng..."
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-        </div>
+      {/* ===== SEARCH ===== */}
+      <Input
+        placeholder='Tìm theo mã đơn hàng...'
+        value={searchTerm}
+        onChange={(e) => {
+          setSearchTerm(e.target.value);
+          setCurrentPage(1);
+        }}
+        style={{ marginBottom: 16 }}
+      />
 
-        <div className="card card-table mb-0">
-          <div className="card-body">
-            <div className="table-responsive">
-              <table className="table table-hover">
-                <thead>
-                  <tr>
-                    <th>STT</th>
-                    <th>Mã đơn hàng</th>
-                    <th>Tên KTV</th>
-                    <th>Dịch vụ</th>
-                    <th>Số tiền</th>
-                    <th>Hạn thanh toán</th>
-                    <th>Trạng thái</th>
-                    <th>Hành động</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {getFilteredOrders().map((pay, index) => (
-                    <tr key={index}>
-                      <td>{(currentPage - 1) * ITEMS_PER_PAGE + index + 1}</td>
-                      <td>{pay?.orderCode}</td>
-                      <td>{pay?.repairmanName}</td>
-                      <td>{pay?.deviceName}</td>
-                      <td>{formatPrice(pay?.total * vat)}</td>
-                      <td className="text-danger">
-                        {formatDateTime(pay?.paymentTerm)}
-                      </td>
-                      <td>{renderStatusButton(pay?.paid)}</td>
-                      <td>
-                        {!pay.paid && (
-                          <button className="btn btn-sm btn-outline-danger border">
-                            Nhắc nhở
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {totalPages > 1 && (
-                <nav className="mt-3">
-                  <ul className="pagination justify-content-center">
-                    {Array.from({ length: totalPages }, (_, i) => (
-                      <li
-                        key={i}
-                        className={`page-item ${
-                          currentPage === i + 1 ? "active" : ""
-                        }`}
-                      >
-                        <button
-                          className="page-link"
-                          onClick={() => setCurrentPage(i + 1)}
-                        >
-                          {i + 1}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </nav>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      {/* ===== TABLE ===== */}
+      <Table
+        rowKey='id'
+        loading={isLoading}
+        columns={columns}
+        dataSource={filteredOrders}
+        pagination={{
+          current: currentPage,
+          pageSize: ITEMS_PER_PAGE,
+          total: filteredOrders.length,
+          onChange: setCurrentPage,
+          showSizeChanger: false,
+        }}
+      />
+    </>
   );
 };
 

@@ -1,200 +1,184 @@
 /* eslint-disable jsx-a11y/anchor-is-valid */
-import React from "react";
-import { repair_1, repair_2, repair_3, repair_4, repair_5, repair_6 } from "../../../assets/img/blog";
-import { user_1, user_2, user_3 } from "../../../assets/img/user";
-import { Link } from "react-router-dom";
+import  { useState } from 'react';
+import { Row, Col, Card, Avatar, Typography, Input, List } from 'antd';
+import { ClockCircleOutlined, SearchOutlined } from '@ant-design/icons';
+
+import {
+  repair_1,
+  repair_2,
+  repair_3,
+} from '../../../assets/img/blog';
+
+import { user_1, user_2, user_3 } from '../../../assets/img/user';
+import BlogDetailModal from './BlogDetail';
+
+const { Title, Text, Paragraph } = Typography;
+const { Search } = Input;
 
 const NewBlog = () => {
+  const [openDetail, setOpenDetail] = useState(false);
+  const [selectedPost, setSelectedPost] = useState(null);
+
+  const openPost = (post) => {
+    setSelectedPost(post);
+    setOpenDetail(true);
+  };
+
+  const posts = [
+    {
+      id: 1,
+      title: 'Cách sửa điều hòa không mát hiệu quả',
+      image: repair_1,
+      author: 'KTV Nguyễn Văn Thợ',
+      authorImg: user_1,
+      date: '04/12/2023',
+      description:
+        'Hướng dẫn từng bước kiểm tra và khắc phục lỗi điều hòa không mát.',
+      content: `Hướng dẫn từng bước kiểm tra...
+Kiểm tra remote...
+Vệ sinh lưới lọc...
+Kiểm tra gas và block...`,
+      comments: [],
+    },
+    {
+      id: 2,
+      title: 'Các lỗi thường gặp ở máy giặt và cách khắc phục',
+      image: repair_2,
+      author: 'KTV Trần Minh Tuấn',
+      authorImg: user_2,
+      date: '03/12/2023',
+      description:
+        'Tổng hợp các lỗi phổ biến ở máy giặt và cách xử lý tại nhà.',
+      content: `Máy giặt không vắt...
+Máy giặt kêu to...
+Nước không vào hoặc không xả...`,
+      comments: [],
+    },
+    {
+      id: 3,
+      title: 'Mẹo bảo trì tủ lạnh giúp tiết kiệm điện',
+      image: repair_3,
+      author: 'KTV Lê Hoàng Nam',
+      authorImg: user_3,
+      date: '02/12/2023',
+      description: 'Những mẹo đơn giản giúp tủ lạnh bền hơn và tiết kiệm điện.',
+      content: `Không để quá đầy...
+Vệ sinh gioăng cao su...
+Điều chỉnh nhiệt độ hợp lý...`,
+      comments: [],
+    },
+  ];
+
   return (
-    <div>
-      <div>
-        <div className="content">
-          <div className="container">
-            <div className="row">
-              <div className="col-lg-8 col-md-12">
-                <div className="row blog-grid-row">
-                  <div className="col-md-6 col-sm-12">
-                    <div className="blog grid-blog">
-                      <div className="blog-image">
-                        <Link to='/blog-detail'>
-                          <img className="img-fluid" src={repair_1} alt="Sửa điều hòa" />
-                        </Link>
-                      </div>
-                      <div className="blog-content">
-                        <ul className="entry-meta meta-item">
-                          <li>
-                            <div className="post-author">
-                              <a href="#">
-                                <img src={user_1} alt="KTV" /> <span>KTV Nguyễn Văn Thợ</span>
-                              </a>
-                            </div>
-                          </li>
-                          <li>
-                            <i className="far fa-clock" /> 04/12/2023
-                          </li>
-                        </ul>
-                        <h3 className="blog-title">
-                          <Link to='/blog-detail'>Cách sửa điều hòa không mát hiệu quả</Link>
-                        </h3>
-                        <p className="mb-0">Hướng dẫn từng bước kiểm tra và khắc phục lỗi điều hòa không mát.</p>
-                      </div>
-                    </div>
-                  </div>
+    <>
+      <div className='content'>
+        <div className='container'>
+          <Row gutter={24}>
+            {/* MAIN BLOG */}
+            <Col lg={16} md={24}>
+              <Row gutter={[24, 24]}>
+                {posts.map((post) => (
+                  <Col md={12} xs={24} key={post.id}>
+                    <Card
+                      hoverable
+                      style={{ height: '100%' }}
+                      bodyStyle={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                      }}
+                      cover={
+                        <img
+                          src={post.image}
+                          alt={post.title}
+                          style={{
+                            cursor: 'pointer',
+                            height: 200,
+                            objectFit: 'cover',
+                          }}
+                          onClick={() => openPost(post)}
+                        />
+                      }
+                    >
+                      {/* META */}
+                      {/* META */}
+                      <Row align='middle' gutter={8}>
+                        <Col>
+                          <Avatar src={post.authorImg} />
+                        </Col>
+                        <Col>
+                          <Text strong>{post.author}</Text>
+                        </Col>
+                        <Col>
+                          <ClockCircleOutlined />
+                          <Text style={{ marginLeft: 4 }}>{post.date}</Text>
+                        </Col>
+                      </Row>
 
-                  <div className="col-md-6 col-sm-12">
-                    <div className="blog grid-blog">
-                      <div className="blog-image">
-                        <Link to='/blog-detail'>
-                          <img className="img-fluid" src={repair_2} alt="Sửa máy giặt" />
-                        </Link>
-                      </div>
-                      <div className="blog-content">
-                        <ul className="entry-meta meta-item">
-                          <li>
-                            <div className="post-author">
-                              <a href="#">
-                                <img src={user_2} alt="KTV" /> <span>KTV Trần Văn Kỹ</span>
-                              </a>
-                            </div>
-                          </li>
-                          <li>
-                            <i className="far fa-clock" /> 03/12/2023
-                          </li>
-                        </ul>
-                        <h3 className="blog-title">
-                          <Link to='/blog-detail'>Các lỗi thường gặp ở máy giặt và cách khắc phục</Link>
-                        </h3>
-                        <p className="mb-0">Tổng hợp các lỗi phổ biến ở máy giặt và mẹo xử lý đơn giản.</p>
-                      </div>
-                    </div>
-                  </div>
+                      <Title
+                        level={4}
+                        style={{ marginTop: 12, cursor: 'pointer' }}
+                        onClick={() => openPost(post)}
+                      >
+                        {post.title}
+                      </Title>
 
-                  <div className="col-md-6 col-sm-12">
-                    <div className="blog grid-blog">
-                      <div className="blog-image">
-                        <Link to='/blog-detail'>
-                          <img className="img-fluid" src={repair_3} alt="Bảo trì tủ lạnh" />
-                        </Link>
-                      </div>
-                      <div className="blog-content">
-                        <ul className="entry-meta meta-item">
-                          <li>
-                            <div className="post-author">
-                              <a href="#">
-                                <img src={user_3} alt="KTV" /> <span>KTV Lê Thị Điện</span>
-                              </a>
-                            </div>
-                          </li>
-                          <li>
-                            <i className="far fa-clock" /> 02/12/2023
-                          </li>
-                        </ul>
-                        <h3 className="blog-title">
-                          <Link to='/blog-detail'>Mẹo bảo trì tủ lạnh tiết kiệm điện</Link>
-                        </h3>
-                        <p className="mb-0">Cách vệ sinh, kiểm tra định kỳ giúp tăng tuổi thọ và tiết kiệm điện cho tủ lạnh.</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                      {/* DESCRIPTION */}
+                      <Paragraph style={{ flexGrow: 1 }} ellipsis={{ rows: 3 }}>
+                        {post.description}
+                      </Paragraph>
+                    </Card>
+                  </Col>
+                ))}
+              </Row>
+            </Col>
 
-                <div className="row">
-                  <div className="col-md-12">
-                    <div className="blog-pagination">
-                      <nav>
-                        <ul className="pagination justify-content-center">
-                          <li className="page-item disabled">
-                            <a className="page-link" href="#" tabIndex={-1}>
-                              <i className="fas fa-angle-double-left" />
-                            </a>
-                          </li>
-                          <li className="page-item active">
-                            <a className="page-link" href="#">1</a>
-                          </li>
-                          <li className="page-item">
-                            <a className="page-link" href="#">2</a>
-                          </li>
-                          <li className="page-item">
-                            <a className="page-link" href="#">
-                              <i className="fas fa-angle-double-right" />
-                            </a>
-                          </li>
-                        </ul>
-                      </nav>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {/* SIDEBAR */}
+            <Col lg={8} md={24}>
+              {/* SEARCH */}
+              <Card style={{ marginBottom: 24 }}>
+                <Search
+                  placeholder='Tìm kiếm...'
+                  enterButton={<SearchOutlined />}
+                />
+              </Card>
 
-              <div className="col-lg-4 col-md-12 sidebar-right theiaStickySidebar">
-                <div className="card search-widget">
-                  <div className="card-body">
-                    <form className="search-form">
-                      <div className="input-group">
-                        <input type="text" placeholder="Tìm kiếm..." className="form-control" />
-                        <button type="submit" className="btn btn-primary">
-                          <i className="fa fa-search" />
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-
-                <div className="card post-widget">
-                  <div className="card-header">
-                    <h4 className="card-title">Bài viết mới</h4>
-                  </div>
-                  <div className="card-body">
-                    <ul className="latest-posts">
-                      <li>
-                        <div className="post-thumb">
-                          <Link to='/blog-detail'>
-                            <img className="img-fluid" src={repair_4} alt="blog-image" />
-                          </Link>
-                        </div>
-                        <div className="post-info">
-                          <h4>
-                            <Link to='/blog-detail'>Cách sửa điều hòa không mát hiệu quả</Link>
-                          </h4>
-                          <p>04/12/2023</p>
-                        </div>
-                      </li>
-                      <li>
-                        <div className="post-thumb">
-                          <Link to='/blog-detail'>
-                            <img className="img-fluid" src={repair_5} alt="blog-image" />
-                          </Link>
-                        </div>
-                        <div className="post-info">
-                          <h4>
-                            <Link to='/blog-detail'>Các lỗi thường gặp ở máy giặt và cách khắc phục</Link>
-                          </h4>
-                          <p>03/12/2023</p>
-                        </div>
-                      </li>
-                      <li>
-                        <div className="post-thumb">
-                          <Link to='/blog-detail'>
-                            <img className="img-fluid" src={repair_6} alt="blog-image" />
-                          </Link>
-                        </div>
-                        <div className="post-info">
-                          <h4>
-                            <Link to='/blog-detail'>Mẹo bảo trì tủ lạnh tiết kiệm điện</Link>
-                          </h4>
-                          <p>02/12/2023</p>
-                        </div>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-              {/* /Sidebar */}
-            </div>
-          </div>
+              {/* LATEST POSTS */}
+              <Card title='Bài viết mới'>
+                <List
+                  itemLayout='horizontal'
+                  dataSource={posts}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <List.Item.Meta
+                        avatar={
+                          <Avatar shape='square' size={64} src={item.image} />
+                        }
+                        title={
+                          <a
+                            onClick={() => openPost(item)}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            {item.title}
+                          </a>
+                        }
+                        description={item.date}
+                      />
+                    </List.Item>
+                  )}
+                />
+              </Card>
+            </Col>
+          </Row>
         </div>
       </div>
-    </div>
+
+      {/* MODAL */}
+      <BlogDetailModal
+        open={openDetail}
+        post={selectedPost}
+        onClose={() => setOpenDetail(false)}
+      />
+    </>
   );
 };
 

@@ -1,244 +1,239 @@
 /* eslint-disable no-unused-vars */
-import React, { useEffect, useState } from "react";
-import { getCustomer, updateStatus, deleteCustomer } from "../../services/Api";
-import { ITEMS_PER_PAGE } from "../../shared/constants/app";
-import CommonModal from "../../shared/components/CommonModal";
-import { formatDate, formatDateTime } from "../../shared/utils/formatDate";
+import React, { useEffect, useState } from 'react';
+import {
+  Table,
+  Input,
+  Select,
+  Tag,
+  Button,
+  Modal,
+  Spin,
+  Space,
+  message,
+} from 'antd';
+import {
+  DeleteOutlined,
+  PoweroffOutlined,
+  ExclamationCircleOutlined,
+} from '@ant-design/icons';
+
+import { getCustomer, updateStatus, deleteCustomer } from '../../services/Api';
+import { ITEMS_PER_PAGE } from '../../shared/constants/app';
+import { formatDateTime } from '../../shared/utils/formatDate';
+
+const { Search } = Input;
+const { Option } = Select;
 
 const ListCustomer = () => {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchName, setSearchName] = useState("");
-  const [filterStatus, setFilterStatus] = useState("Tất cả");
-  const [filterRole, setFilterRole] = useState("Tất cả");
+
+  const [searchName, setSearchName] = useState('');
+  const [filterStatus, setFilterStatus] = useState('Tất cả');
+  const [filterRole, setFilterRole] = useState('Tất cả');
   const [currentPage, setCurrentPage] = useState(1);
-  const [modalData, setModalData] = useState({ show: false, userId: null, type: "" });
-  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    fetchCustomerData(refreshKey);
-  }, [refreshKey]);
+    fetchCustomers();
+  }, []);
 
-  const fetchCustomerData = async () => {
+  const fetchCustomers = async () => {
     try {
       setLoading(true);
       const res = await getCustomer();
       setCustomers(res.data.data || []);
     } catch (err) {
-      console.error("Lỗi lấy danh sách khách hàng", err);
+      console.error('Lỗi lấy danh sách khách hàng', err);
     } finally {
       setLoading(false);
     }
   };
 
+  /* ================= FILTER ================= */
   const filteredCustomers = customers
     .filter((c) =>
-      searchName.trim() === ""
-        ? true
-        : c.fullName?.toLowerCase().includes(searchName.toLowerCase())
+      searchName
+        ? c.fullName?.toLowerCase().includes(searchName.toLowerCase())
+        : true,
     )
     .filter((c) => {
       const role = c.role?.toLowerCase();
-      return filterRole === "Tất cả"
-        ? role === "customer" || role === "repairman"
+      return filterRole === 'Tất cả'
+        ? role === 'customer' || role === 'repairman'
         : role === filterRole.toLowerCase();
     })
-    .filter((c) => {
-      if (filterStatus === "Tất cả") return true;
-      return c.status === filterStatus;
-    })
-    .sort((a, b) => a.fullName?.localeCompare(b.fullName));
+    .filter((c) =>
+      filterStatus === 'Tất cả' ? true : c.status === filterStatus,
+    );
 
-  const totalPages = Math.ceil(filteredCustomers.length / ITEMS_PER_PAGE);
-  const paginatedCustomers = filteredCustomers.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
-
-  const handleDelete = (userId) => {
-    setModalData({ show: true, userId, type: "delete" });
+  /* ================= ACTIONS ================= */
+  const confirmDelete = (userId) => {
+    Modal.confirm({
+      title: 'Xác nhận xoá người dùng',
+      icon: <ExclamationCircleOutlined />,
+      content: 'Hành động này không thể hoàn tác!',
+      okText: 'Xoá',
+      okButtonProps: { danger: true },
+      cancelText: 'Huỷ',
+      onOk: async () => {
+        try {
+          await deleteCustomer(userId);
+          message.success('Đã xoá người dùng');
+          fetchCustomers();
+        } catch {
+          message.error('Không thể xoá người dùng');
+        }
+      },
+    });
   };
 
-  const handleConfirmDelete = async () => {
-    try {
-      await deleteCustomer(modalData.userId);
-      setRefreshKey((prev) => prev + 1);
-    } catch (err) {
-      console.error("Lỗi xoá người dùng", err);
-    } finally {
-      setModalData({ show: false, userId: null, type: "" });
-    }
+  const confirmToggleStatus = (user) => {
+    const newStatus = user.status === 'Active' ? 'Inactive' : 'Active';
+
+    Modal.confirm({
+      title: 'Xác nhận thay đổi trạng thái',
+      icon: <ExclamationCircleOutlined />,
+      content: `Chuyển sang trạng thái ${newStatus}?`,
+      okText: 'Xác nhận',
+      cancelText: 'Huỷ',
+      onOk: async () => {
+        try {
+          await updateStatus(user.id, { status: newStatus });
+          message.success('Cập nhật trạng thái thành công');
+          fetchCustomers();
+        } catch {
+          message.error('Không thể cập nhật trạng thái');
+        }
+      },
+    });
   };
 
-  const handleConfirmToggleStatus = async () => {
-    try {
-      const user = customers.find((u) => u.id === modalData.userId);
-      const newStatus = user?.status === "Active" ? "Inactive" : "Active";
-      const res = await updateStatus(modalData.userId, { status: newStatus });
-      if (res.status === 200) {
-        setRefreshKey((prev) => prev + 1);
-      }
-    } catch (err) {
-      console.error("Lỗi cập nhật trạng thái", err);
-    } finally {
-      setModalData({ show: false, userId: null, type: "" });
-    }
-  };
-
-  const handleToggleStatus = (userId) => {
-    setModalData({ show: true, userId, type: "confirm" });
-  };
+  /* ================= TABLE COLUMNS ================= */
+  const columns = [
+    {
+      title: 'STT',
+      width: 70,
+      render: (_, __, index) => (currentPage - 1) * ITEMS_PER_PAGE + index + 1,
+    },
+    {
+      title: 'Họ tên',
+      dataIndex: 'fullName',
+      render: (v) => v || 'Chưa có',
+    },
+    {
+      title: 'Số điện thoại',
+      dataIndex: 'phone',
+      render: (v) => v || 'Chưa có',
+    },
+    {
+      title: 'Email',
+      dataIndex: 'email',
+      render: (v) => v || 'Chưa có',
+    },
+    {
+      title: 'Ngày tạo',
+      dataIndex: 'createdAt',
+      render: (v) => (v ? formatDateTime(v) : 'Không có'),
+    },
+    {
+      title: 'Vai trò',
+      dataIndex: 'role',
+      render: (role) => (
+        <Tag color={role?.toLowerCase() === 'repairman' ? 'gold' : 'blue'}>
+          {role || 'N/A'}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      render: (status) => (
+        <Tag color={status === 'Active' ? 'green' : 'default'}>
+          {status || 'Không rõ'}
+        </Tag>
+      ),
+    },
+    {
+      title: 'Thao tác',
+      render: (_, record) => (
+        <Space>
+          <Button
+            type='text'
+            icon={<PoweroffOutlined />}
+            title='Bật / tắt trạng thái'
+            onClick={() => confirmToggleStatus(record)}
+          />
+          <Button
+            danger
+            type='text'
+            icon={<DeleteOutlined />}
+            title='Xoá người dùng'
+            onClick={() => confirmDelete(record.id)}
+          />
+        </Space>
+      ),
+    },
+  ];
 
   return (
-    <div className="card">
-      <div className="card-header d-flex flex-wrap gap-3 justify-content-between align-items-center">
-        <h4 className="card-title mb-0">Danh sách khách hàng & kỹ thuật viên</h4>
-        <div className="d-flex gap-2">
-          <input
-            type="text"
-            className="form-control w-auto"
-            placeholder="Tìm theo tên"
-            value={searchName}
-            onChange={(e) => {
-              setSearchName(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-          <select
-            className="form-select w-auto"
-            value={filterStatus}
-            onChange={(e) => {
-              setFilterStatus(e.target.value);
-              setCurrentPage(1);
-            }}
-          >
-            <option value="Tất cả">Tất cả trạng thái</option>
-            <option value="Active">Đang hoạt động</option>
-            <option value="Inactive">Đã vô hiệu hóa</option>
-          </select>
-          <select
-            className="form-select w-auto"
-            value={filterRole}
-            onChange={(e) => {
-              setFilterRole(e.target.value);
-              setCurrentPage(1);
-            }}
-          >
-            <option value="Tất cả">Tất cả vai trò</option>
-            <option value="Customer">Khách hàng</option>
-            <option value="Repairman">Kỹ thuật viên</option>
-          </select>
-        </div>
-      </div>
+    <div>
+      <h3 style={{ marginBottom: 16 }}>Danh sách khách hàng & kỹ thuật viên</h3>
 
-      <div className="card-body table-responsive">
-        {loading ? (
-          <div className="text-center">Đang tải dữ liệu...</div>
-        ) : (
-          <>
-            <table className="table table-hover">
-              <thead>
-                <tr>
-                  <th>STT</th>
-                  <th>Họ tên</th>
-                  <th>Số điện thoại</th>
-                  <th>Email</th>
-                  <th>Ngày tạo</th>
-                  <th>Vai trò</th>
-                  <th>Trạng thái</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedCustomers.length === 0 ? (
-                  <tr>
-                    <td colSpan="8" className="text-center">Không có dữ liệu</td>
-                  </tr>
-                ) : (
-                  paginatedCustomers.map((cus, index) => (
-                    <tr key={cus.id}>
-                      <td>{(currentPage - 1) * ITEMS_PER_PAGE + index + 1}</td>
-                      <td>{cus.fullName || "Chưa có"}</td>
-                      <td>{cus.phone || "Chưa có"}</td>
-                      <td>{cus.email || "Chưa có"}</td>
-                      <td>
-                        {cus.createdAt
-                          ? formatDateTime(cus.createdAt)
-                          : "Không có"}
-                      </td>
-                      <td>
-                        <span className={`badge px-3 py-2 ${
-                          cus.role?.toLowerCase() === "repairman" ? "bg-warning text-dark" : "bg-info"
-                        }`}>
-                          {cus.role || "N/A"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge px-3 py-2 ${
-                          cus.status === "Active" ? "bg-success" : "bg-secondary"
-                        }`}>
-                          {cus.status || "Không rõ"}
-                        </span>
-                      </td>
-                      <td className="d-flex gap-2">
-                        <button
-                          className={`btn btn-sm border-0 ${cus.status === "Active" ? "text-success" : "text-secondary"}`}
-                          title="Bật/tắt trạng thái"
-                          onClick={() => handleToggleStatus(cus.id)}
-                        >
-                          <i className={`fas ${cus.status === "Active" ? "fa-toggle-on" : "fa-toggle-off"}`}></i>
-                        </button>
-                        <button
-                          className="btn btn-sm border-0 text-danger"
-                          title="Xoá người dùng"
-                          onClick={() => handleDelete(cus.id)}
-                        >
-                          <i className="fas fa-trash-alt"></i>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+      {/* FILTER */}
+      <Space style={{ marginBottom: 16 }} wrap>
+        <Search
+          placeholder='Tìm theo tên'
+          allowClear
+          onChange={(e) => {
+            setSearchName(e.target.value);
+            setCurrentPage(1);
+          }}
+        />
 
-            {totalPages > 1 && (
-              <nav className="mt-3">
-                <ul className="pagination justify-content-center">
-                  {[...Array(totalPages)].map((_, i) => (
-                    <li
-                      key={i}
-                      className={`page-item ${
-                        currentPage === i + 1 ? "active" : ""
-                      }`}
-                    >
-                      <button
-                        className="page-link"
-                        onClick={() => setCurrentPage(i + 1)}
-                      >
-                        {i + 1}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            )}
-          </>
-        )}
-      </div>
+        <Select
+          value={filterStatus}
+          style={{ width: 180 }}
+          onChange={(v) => {
+            setFilterStatus(v);
+            setCurrentPage(1);
+          }}
+        >
+          <Option value='Tất cả'>Tất cả trạng thái</Option>
+          <Option value='Active'>Đang hoạt động</Option>
+          <Option value='Inactive'>Đã vô hiệu hoá</Option>
+        </Select>
 
-      <CommonModal
-        show={modalData.show}
-        type={modalData.type === "delete" ? "delete" : "confirm"}
-        title={
-          modalData.type === "delete"
-            ? "Xác nhận xoá người dùng"
-            : "Xác nhận thay đổi trạng thái"
-        }
-        payload={modalData.userId}
-        onClose={() => setModalData({ show: false, userId: null, type: "" })}
-        onSubmit={modalData.type === "delete" ? handleConfirmDelete : handleConfirmToggleStatus}
-      />
+        <Select
+          value={filterRole}
+          style={{ width: 160 }}
+          onChange={(v) => {
+            setFilterRole(v);
+            setCurrentPage(1);
+          }}
+        >
+          <Option value='Tất cả'>Tất cả vai trò</Option>
+          <Option value='Customer'>Khách hàng</Option>
+          <Option value='Repairman'>Kỹ thuật viên</Option>
+        </Select>
+      </Space>
+
+      {/* TABLE */}
+      {loading ? (
+        <Spin />
+      ) : (
+        <Table
+          rowKey='id'
+          columns={columns}
+          dataSource={filteredCustomers}
+          pagination={{
+            current: currentPage,
+            pageSize: ITEMS_PER_PAGE,
+            total: filteredCustomers.length,
+            onChange: (page) => setCurrentPage(page),
+          }}
+          locale={{ emptyText: 'Không có dữ liệu' }}
+        />
+      )}
     </div>
   );
 };

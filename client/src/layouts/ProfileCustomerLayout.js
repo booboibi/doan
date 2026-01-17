@@ -7,7 +7,7 @@ const ProfileCustomerLayout = () => {
   return (
     <div>
       <div className='container' style={{minHeight: '70vh'}}>
-        <div className='pt-3 pe-5 ps-5'>
+        <div className='pt-3 pb-2'>
           <div className='row'>
             <main>
               <Outlet />
